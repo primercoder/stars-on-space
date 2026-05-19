@@ -36,13 +36,28 @@ An interactive 2D n-body gravitational simulation rendered with OpenGL. Click to
 - [GLM](https://github.com/g-truc/glm) ≥ 0.9.9
 - [GLUT](https://freeglut.sourceforge.net/) (FreeGLUT)
 
-### Build & Run
+### Build on Linux / macOS / WSL
 
 ```bash
 cmake -B build
 cmake --build build
 ./build/main
 ```
+
+### Build on Windows (MSYS2)
+
+Install dependencies via [MSYS2](https://www.msys2.org/), then build in the **MSYS2 MinGW64** shell:
+
+```bash
+pacman -S --needed mingw-w64-x86_64-cmake mingw-w64-x86_64-gcc \
+  mingw-w64-x86_64-glfw mingw-w64-x86_64-glm mingw-w64-x86_64-freeglut
+
+cmake -B build -G "MSYS Makefiles"
+cmake --build build
+./build/main.exe
+```
+
+### CMake Options
 
 Pass `-DENABLE_PERF=OFF` to disable `-O3 -march=native`:
 
