@@ -1,60 +1,95 @@
-# Trisolar — Interactive N-Body Gravity Simulation
+# Stars in Space — Interactive N-Body Gravity Simulation
 
 ![screenshot](assert/star_space.png)
 
-An interactive 2D n-body gravitational simulation rendered with OpenGL. Click to spawn stars, watch them orbit and collide, and explore an infinite canvas.
+An interactive 2D n-body gravitational simulation with a modern Dear ImGui GUI. Click to spawn stars, watch them orbit and collide, explore an infinite canvas.
 
 ## Features
 
-- **N-body gravity** — each star attracts every other star via Newtonian gravity. RK4 integration for stable orbits.
-- **Collision & merging** — stars that get too close merge inelastically into a single larger star with a new color.
-- **Glowing trails** — every star leaves a fading trail rendered as a variable-width colored ribbon.
-- **Infinite canvas** — pan with right-click drag. No boundaries.
-- **Star launching** — left-click drag to fling a new star with velocity.
-- **Grid** — toggle a faint coordinate grid for spatial reference.
+### Physics
+- **N-body gravity** — each star attracts every other via Newtonian gravity
+- **RK4 integration** — 4th-order Runge-Kutta with 50 substeps for stable orbits
+- **Collision & merging** — stars that get too close merge inelastically
+- **Energy tracking** — real-time potential + kinetic energy display
 
-## Controls
+### Rendering
+- **Glowing trails** — fading ribbons with per-vertex alpha, glow + core layers
+- **Adaptive grid** — coordinate grid with zoom-responsive spacing
+- **Customizable visuals** — point size, trail length, glow/core opacity, background color
+
+### Controls
 
 | Key / Mouse | Action |
 |---|---|
-| LMB drag | Launch a new star (direction + speed of the drag) |
+| LMB drag | Launch a new star (direction + speed of drag) |
 | RMB drag | Pan the camera |
-| Space | Pause / resume simulation |
-| R | Reset — clear all stars and trails |
+| Scroll | Zoom in / out |
+| Space | Pause / resume |
+| R | Reset simulation |
 | G | Toggle coordinate grid |
 | F11 | Toggle fullscreen |
+| F2 | Save screenshot (PPM) |
 | ESC | Exit |
+
+### GUI Panels
+- **Controls** — Pause/Resume, Reset, simulation speed, gravity, merge distance
+- **Performance** — FPS histogram, frame time, star count, total energy
+- **Spawn** — pattern selector, mass, count, spawn or load preset
+- **Display** — grid toggle/step, point size, trail length, glow/core alpha, background color
+
+### Presets
+- Random scatter, Binary star, Solar system, Galaxy spiral, Ring
 
 ## Build
 
 ### Dependencies
-
 - C++20 compiler (GCC, Clang, MSVC)
-- [CMake](https://cmake.org/) ≥ 3.18
-- [OpenGL](https://www.opengl.org/)
-- [GLFW](https://www.glfw.org/) ≥ 3.3
-- [GLM](https://github.com/g-truc/glm) ≥ 0.9.9
-- [GLUT](https://freeglut.sourceforge.net/) (FreeGLUT)
+- CMake ≥ 3.18
+- OpenGL (2.1+)
+- GLFW ≥ 3.3
+- GLM ≥ 0.9.9
+- Dear ImGui (auto-fetched via CMake FetchContent)
 
 ### Build & Run
 
 ```bash
 cmake -B build
 cmake --build build
-./build/main
+./build/stars-in-space
 ```
 
-Pass `-DENABLE_PERF=OFF` to disable `-O3 -march=native`:
+## Project Structure
 
-```bash
-cmake -B build -DENABLE_PERF=OFF
-cmake --build build
+```
+├── CMakeLists.txt
+├── include/
+│   ├── app.h          # Application orchestrator
+│   ├── camera.h       # Infinite canvas camera (pan + zoom)
+│   ├── check_gl.h     # OpenGL error checking
+│   ├── config.h       # Central configuration constants
+│   ├── gui.h          # Dear ImGui GUI layer
+│   ├── renderer.h     # OpenGL rendering
+│   ├── simulation.h   # Physics engine
+│   ├── trail.h        # Trail manager
+│   └── types.h        # Core data types
+├── src/
+│   ├── main.cpp       # Entry point
+│   ├── app.cpp        # App loop, input, orchestration
+│   ├── camera.cpp     # Camera implementation
+│   ├── gui.cpp        # ImGui windows and controls
+│   ├── renderer.cpp   # OpenGL rendering implementation
+│   ├── simulation.cpp # N-body physics, RK4, presets
+│   └── trail.cpp      # Trail sampling and aging
+└── assert/
+    └── star_space.png
 ```
 
 ## Technical Notes
 
-- Uses legacy OpenGL immediate mode (`glBegin`/`glEnd`) for simplicity.
+- Uses legacy OpenGL immediate mode (`glBegin`/`glEnd`) for rendering simplicity, running on an OpenGL 2.1 compatibility context for maximum cross-platform support.
+- Physics uses RK4 integration with 50 substeps per frame. Simulation speed is adjustable from 0x to 5x.
 - Trails are drawn as triangle-strip ribbons with per-vertex alpha fading.
-- The physics integrator is RK4 with 50 substeps per frame.
-- A `#define IS3D` toggle exists in source for 3D mode (unused by default).
-- This project is adapted from [archibate/three-body-opengl](https://github.com/archibate/three-body-opengl).
+- The GUI uses [Dear ImGui](https://github.com/ocornut/imgui) (v1.91.2) with a custom dark space theme, fetched automatically via CMake FetchContent.
+- Window position and size are tracked for seamless fullscreen toggling.
+- Screenshots are saved as PPM files (no external library required).
+- Adapted from [archibate/three-body-opengl](https://github.com/archibate/three-body-opengl).
