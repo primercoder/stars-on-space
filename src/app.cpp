@@ -2,8 +2,14 @@
 #include "check_gl.h"
 #include <algorithm>
 #include <cstdio>
+#include <cmath>
 #include <ctime>
 #include <vector>
+#include <thread>
+#include <chrono>
+
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include "stb_image_write.h"
 
 // --- Static callbacks ---
 
@@ -38,14 +44,12 @@ App::~App() {
 bool App::init() {
     if (!glfwInit()) return false;
 
-    // Request OpenGL 3.3 compatibility profile (supports legacy functions
-    // like glPointSize, glBegin/glEnd while being available everywhere)
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_COMPAT_PROFILE);
     glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_FALSE);
+    glfwWindowHint(GLFW_SAMPLES, 4);
 
-    // Center window on primary monitor
     GLFWmonitor* mon = glfwGetPrimaryMonitor();
     const GLFWvidmode* mode = glfwGetVideoMode(mon);
     winH_ = mode->height * 3 / 4;
@@ -59,28 +63,24 @@ bool App::init() {
     glfwSetWindowPos(window_, winX_, winY_);
     glfwMakeContextCurrent(window_);
     dumpGLInfo();
-    glfwSwapInterval(1); // V-Sync on
+    glfwSwapInterval(0);
 
     aspect_ = static_cast<float>(winW_) / static_cast<float>(winH_);
     glViewport(0, 0, winW_, winH_);
 
-    // Store this pointer for callbacks (BEFORE setting them)
     glfwSetWindowUserPointer(window_, this);
 
-    // Set callbacks
     glfwSetKeyCallback(window_, keyCB);
     glfwSetMouseButtonCallback(window_, mouseCB);
     glfwSetCursorPosCallback(window_, cursorCB);
     glfwSetScrollCallback(window_, scrollCB);
     glfwSetWindowSizeCallback(window_, resizeCB);
 
-    // Init subsystems
     renderer_.init();
 
     if (!gui_.init(window_)) return false;
 
-    // Start with a random preset
-    simulation_.init(20);
+    simulation_.presetSolarSystem();
     lastTime_ = glfwGetTime();
 
     return true;
@@ -92,11 +92,9 @@ void App::run() {
         float dt = std::min(static_cast<float>(now - lastTime_), 0.05f);
         lastTime_ = now;
 
-        // --- GUI ---
         gui_.beginFrame();
-        gui_.draw(simulation_, camera_, renderer_, trails_, aspect_);
+        gui_.draw(simulation_, camera_, renderer_, trails_, aspect_, dt);
 
-        // Process GUI triggers
         if (gui_.wantsReset()) {
             simulation_.reset();
             trails_.reset();
@@ -110,10 +108,21 @@ void App::run() {
             gui_.clearScreenshot();
         }
 
-        // Clear stale GL errors from ImGui before we render
+        if (gui_.wantsCameraReset()) {
+            camera_.offset = glm::vec2(0.0f);
+            camera_.zoom = 1.0f;
+            gui_.clearCameraReset();
+        }
+
+        if (gui_.wantsClearTrails()) {
+            trails_.reset();
+            camera_.offset = glm::vec2(0.0f);
+            camera_.zoom = 1.0f;
+            gui_.clearClearTrails();
+        }
+
         clearGLErrors();
 
-        // --- Simulation ---
         bool paused = gui_.paused();
         if (!paused) {
             float speed = gui_.simSpeed();
@@ -124,15 +133,34 @@ void App::run() {
             }
         }
 
-        // Sample trails every frame (handles aging even when paused)
-        trails_.sample(simulation_, gui_.trailLen());
-
-        // --- Sync UI parameters ---
-        if (!gui_.wantsMouse()) {
-            // Only update GUI params from keyboard when not interacting with UI
+        // Star tracking: keep tracked star within central 50% of view
+        if (gui_.trackingEnabled()) {
+            int idx = gui_.trackedStarIdx();
+            auto& stars = simulation_.stars();
+            if (idx >= 0 && idx < (int)stars.size()) {
+                auto& star = stars[idx];
+                float limitX = 0.25f * aspect_ / camera_.zoom;
+                float limitY = 0.25f / camera_.zoom;
+                glm::vec2 rel = star.pos - camera_.offset;
+                if (rel.x > limitX) camera_.offset.x += rel.x - limitX;
+                if (rel.x < -limitX) camera_.offset.x += rel.x + limitX;
+                if (rel.y > limitY) camera_.offset.y += rel.y - limitY;
+                if (rel.y < -limitY) camera_.offset.y += rel.y + limitY;
+            } else {
+                gui_.disableTracking();
+            }
         }
 
-        // --- Render ---
+        // Handle delete star request from Star Inspector
+        int delIdx = gui_.getDeleteRequest();
+        if (delIdx >= 0 && delIdx < (int)simulation_.stars().size()) {
+            trails_.orphanIndex(delIdx);
+            simulation_.stars().erase(simulation_.stars().begin() + delIdx);
+            gui_.clearDeleteRequest();
+        }
+
+        trails_.sample(simulation_, gui_.trailLen(), dt);
+
         renderer_.render(simulation_, trails_, camera_, window_, aspect_,
                          gui_.showGrid(), gui_.gridStep(), gui_.pointSize());
 
@@ -140,6 +168,14 @@ void App::run() {
 
         glfwSwapBuffers(window_);
         glfwPollEvents();
+
+        // FPS limiting: sleep for remaining frame time
+        float targetFrameTime = 1.0f / gui_.targetFps();
+        double elapsed = glfwGetTime() - now;
+        double remaining = static_cast<double>(targetFrameTime) - elapsed;
+        if (remaining > 0.002) {
+            std::this_thread::sleep_for(std::chrono::duration<double>(remaining));
+        }
     }
 }
 
@@ -165,6 +201,12 @@ void App::onKey(int key, int action) {
         case GLFW_KEY_G:
             gui_.toggleGrid();
             break;
+        case GLFW_KEY_U:
+            gui_.disableTracking();
+            break;
+        case GLFW_KEY_I:
+            gui_.toggleStarInspector();
+            break;
         case GLFW_KEY_F11:
             fullscreen_ = !fullscreen_;
             if (fullscreen_) {
@@ -183,45 +225,69 @@ void App::onKey(int key, int action) {
     }
 }
 
+static int findStarAt(const Simulation& sim, const glm::vec2& worldPos) {
+    auto& stars = sim.stars();
+    for (size_t i = 0; i < stars.size(); ++i) {
+        float dist = glm::length(stars[i].pos - worldPos);
+        if (dist < Simulation::physicalRadius(stars[i].mass))
+            return (int)i;
+    }
+    return -1;
+}
+
 void App::onMouseButton(int button, int action) {
     if (gui_.wantsMouse()) return;
 
+    double sx, sy;
+    glfwGetCursorPos(window_, &sx, &sy);
+    glm::vec2 worldPos = screenToWorld(sx, sy);
+
     if (button == GLFW_MOUSE_BUTTON_LEFT && action == GLFW_PRESS) {
+        if (findStarAt(simulation_, worldPos) >= 0)
+            return; // clicked on a star, don't spawn
         leftDragging_ = true;
-        int w, h; glfwGetWindowSize(window_, &w, &h);
-        double sx, sy; glfwGetCursorPos(window_, &sx, &sy);
-        dragStart_ = screenToWorld(sx, sy);
+        dragStart_ = worldPos;
     } else if (button == GLFW_MOUSE_BUTTON_LEFT && action == GLFW_RELEASE && leftDragging_) {
         leftDragging_ = false;
-        int w, h; glfwGetWindowSize(window_, &w, &h);
-        double sx, sy; glfwGetCursorPos(window_, &sx, &sy);
-        glm::vec2 end = screenToWorld(sx, sy);
-        glm::vec2 vel = (end - dragStart_) * Config::MOUSE_SPEED_FACTOR;
+        glm::vec2 vel = (worldPos - dragStart_) * Config::MOUSE_SPEED_FACTOR;
         simulation_.addStar(dragStart_, vel, 1.0f);
     } else if (button == GLFW_MOUSE_BUTTON_RIGHT && action == GLFW_PRESS) {
         rightDragging_ = true;
-        glfwGetCursorPos(window_, &panStartX_, &panStartY_);
+        glfwGetCursorPos(window_, &panPrevX_, &panPrevY_);
     } else if (button == GLFW_MOUSE_BUTTON_RIGHT && action == GLFW_RELEASE) {
         rightDragging_ = false;
+        double cx, cy;
+        glfwGetCursorPos(window_, &cx, &cy);
+        double dist = std::hypot(cx - panPrevX_, cy - panPrevY_);
+        if (dist < 8.0) {
+            glm::vec2 wp = screenToWorld(cx, cy);
+            int hit = findStarAt(simulation_, wp);
+            if (hit >= 0) {
+                gui_.selectStar(hit);
+                gui_.showInspector();
+            }
+        }
     }
 }
 
 void App::onCursorPos(double xpos, double ypos) {
     if (leftDragging_) {
-        // Just track the drag end (visual feedback from star launch direction)
     } else if (rightDragging_) {
         int w, h;
         glfwGetWindowSize(window_, &w, &h);
         if (h == 0) h = 1;
-        // Intuitive drag: mouse-right moves view right (Google Maps style)
-        float dx = static_cast<float>((xpos - panStartX_) / w);
-        float dy = static_cast<float>((panStartY_ - ypos) / h);
-        camera_.pan(dx, dy, aspect_);
+
+        float dx = static_cast<float>((xpos - panPrevX_) / w);
+        float dy = static_cast<float>((panPrevY_ - ypos) / h);
+        camera_.pan(dx, dy, aspect_, gui_.panSpeed());
+
+        panPrevX_ = xpos;
+        panPrevY_ = ypos;
     }
 }
 
 void App::onScroll(double yoffset) {
-    // Always allow scroll/zoom — it feels natural wheel action
+    if (gui_.wantsMouse()) return;
     camera_.zoomBy(yoffset, aspect_);
 }
 
@@ -245,14 +311,21 @@ void App::saveScreenshot() {
     std::vector<unsigned char> pixels(fbW * fbH * 3);
     glReadPixels(0, 0, fbW, fbH, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
 
-    char filename[256];
-    snprintf(filename, sizeof(filename), "screenshot_%ld.ppm", static_cast<long>(std::time(nullptr)));
+    // Flip vertically (OpenGL has origin at bottom-left, PNG at top-left)
+    std::vector<unsigned char> flipped(fbW * fbH * 3);
+    for (int y = 0; y < fbH; ++y) {
+        std::copy(pixels.begin() + y * fbW * 3,
+                  pixels.begin() + (y + 1) * fbW * 3,
+                  flipped.begin() + (fbH - 1 - y) * fbW * 3);
+    }
 
-    FILE* f = fopen(filename, "wb");
-    if (!f) { perror("saveScreenshot"); return; }
-    fprintf(f, "P6\n%d %d\n255\n", fbW, fbH);
-    for (int y = fbH - 1; y >= 0; --y)
-        fwrite(&pixels[y * fbW * 3], 1, fbW * 3, f);
-    fclose(f);
-    printf("Screenshot saved: %s\n", filename);
+    char filename[256];
+    snprintf(filename, sizeof(filename), "screenshot_%ld.png", static_cast<long>(std::time(nullptr)));
+
+    int success = stbi_write_png(filename, fbW, fbH, 3, flipped.data(), fbW * 3);
+    if (success) {
+        printf("Screenshot saved: %s (%dx%d)\n", filename, fbW, fbH);
+    } else {
+        fprintf(stderr, "Failed to save screenshot: %s\n", filename);
+    }
 }

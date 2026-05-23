@@ -13,10 +13,9 @@ void TrailManager::orphanIndex(size_t idx) {
     }
 }
 
-void TrailManager::sample(const Simulation& sim, float maxAge) {
+void TrailManager::sample(const Simulation& sim, float maxAge, float dt) {
     size_t n = sim.stars().size();
 
-    // Grow trail list to match star count (new stars added by user)
     while (trails_.size() < n)
         trails_.push_back(Trail{});
 
@@ -24,8 +23,7 @@ void TrailManager::sample(const Simulation& sim, float maxAge) {
         auto& trail = trails_[i];
         trail.color = sim.stars()[i].color;
 
-        float ageStep = maxAge / static_cast<float>(Config::INTEGRATOR_SUBSTEPS);
-        for (auto& p : trail.points) p.age += ageStep;
+        for (auto& p : trail.points) p.age += dt;
 
         if (trail.points.empty()) {
             trail.points.push_back({sim.stars()[i].pos, 0.0f});
@@ -37,7 +35,6 @@ void TrailManager::sample(const Simulation& sim, float maxAge) {
         }
     }
 
-    // Trim trail sizes and enforce max age
     for (auto& trail : trails_) {
         size_t write = 0;
         for (size_t j = 0; j < trail.points.size(); ++j) {
@@ -53,21 +50,17 @@ void TrailManager::sample(const Simulation& sim, float maxAge) {
         }
     }
 
-    // Shrink trail list to match star count (shouldn't happen since collisions
-    // are handled via orphanIndex, but be safe)
     while (trails_.size() > n) {
         orphans_.push_back(std::move(trails_.back()));
         trails_.pop_back();
     }
 
-    // Age and trim orphan trails
-    ageAndTrim(orphans_, maxAge);
+    ageAndTrim(orphans_, maxAge, dt);
 }
 
-void TrailManager::ageAndTrim(std::vector<Trail>& tv, float maxAge) {
-    float ageStep = maxAge / Config::INTEGRATOR_SUBSTEPS;
+void TrailManager::ageAndTrim(std::vector<Trail>& tv, float maxAge, float dt) {
     for (auto it = tv.begin(); it != tv.end(); ) {
-        for (auto& p : it->points) p.age += ageStep;
+        for (auto& p : it->points) p.age += dt;
         size_t write = 0;
         for (size_t j = 0; j < it->points.size(); ++j) {
             if (it->points[j].age < maxAge) {

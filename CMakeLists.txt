@@ -69,10 +69,13 @@ target_link_libraries(stars-in-space
 )
 
 target_include_directories(stars-in-space PRIVATE ${GLM_INCLUDE_DIRECTORIES})
+target_include_directories(stars-in-space PRIVATE ${CMAKE_SOURCE_DIR}/assert)
 
 # --- Compiler flags ---
 if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
     target_compile_options(stars-in-space PRIVATE -O3 -march=native -Wall -Wextra -Wno-unused-parameter)
+    # Suppress warnings from stb_image_write.h (third-party)
+    target_compile_options(stars-in-space PRIVATE -Wno-missing-field-initializers)
 elseif (CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
     target_compile_options(stars-in-space PRIVATE /O2 /MP /W3)
 endif()

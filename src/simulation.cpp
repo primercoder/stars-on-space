@@ -26,6 +26,7 @@ void Simulation::init(size_t numStars) {
     rng_ = std::mt19937(seed);
 
     stars_.clear();
+    nextId_ = 0;
     stars_.reserve(numStars);
     for (size_t i = 0; i < numStars; ++i) {
         Star s;
@@ -33,6 +34,7 @@ void Simulation::init(size_t numStars) {
         s.vel = glm::vec2(unif2(rng_), unif2(rng_)) * Config::SPEED_SCALE;
         s.mass = 1.0f;
         s.color = distinctColorFrom(stars_);
+        s.id = nextId_++;
         stars_.push_back(s);
     }
     totalEver_ += numStars;
@@ -40,7 +42,13 @@ void Simulation::init(size_t numStars) {
 
 void Simulation::reset() {
     stars_.clear();
+    nextId_ = 0;
     totalEver_ = 0;
+}
+
+void Simulation::removeStar(size_t index) {
+    if (index < stars_.size())
+        stars_.erase(stars_.begin() + index);
 }
 
 float Simulation::energy() const {
@@ -67,6 +75,7 @@ void Simulation::addStar(const glm::vec2& pos, const glm::vec2& vel, float mass)
     s.vel = vel;
     s.mass = mass;
     s.color = distinctColorFrom(stars_);
+    s.id = nextId_++;
     stars_.push_back(s);
     ++totalEver_;
 }
@@ -74,7 +83,23 @@ void Simulation::addStar(const glm::vec2& pos, const glm::vec2& vel, float mass)
 // --- Presets ---
 
 void Simulation::presetRandom(size_t count) {
-    init(count);
+    reset();
+    auto unif = std::uniform_real_distribution<float>(-1.0f, 1.0f);
+    auto unif2 = std::uniform_real_distribution<float>(-0.3f, 0.3f);
+    auto seed = std::random_device{}();
+    rng_ = std::mt19937(seed);
+
+    stars_.reserve(count);
+    for (size_t i = 0; i < count; ++i) {
+        Star s;
+        s.pos = glm::vec2(unif(rng_), unif(rng_));
+        s.vel = glm::vec2(unif2(rng_), unif2(rng_)) * Config::SPEED_SCALE;
+        s.mass = 1.0f;
+        s.color = distinctColorFrom(stars_);
+        s.id = nextId_++;
+        stars_.push_back(s);
+    }
+    totalEver_ += count;
 }
 
 void Simulation::presetBinary() {
@@ -83,18 +108,20 @@ void Simulation::presetBinary() {
     rng_ = std::mt19937(seed);
 
     float dist = 0.3f;
-    float v = std::sqrt(G_ * 2.0f / (2.0f * dist));
+    float v = std::sqrt(G_ * 1.0f / (2.0f * dist));
 
     Star s1, s2;
     s1.pos = glm::vec2(-dist / 2.0f, 0.0f);
     s1.vel = glm::vec2(0.0f, v);
     s1.mass = 1.0f;
     s1.color = glm::vec3(1.0f, 0.6f, 0.6f);
+    s1.id = nextId_++;
 
     s2.pos = glm::vec2(dist / 2.0f, 0.0f);
     s2.vel = glm::vec2(0.0f, -v);
     s2.mass = 1.0f;
     s2.color = glm::vec3(0.6f, 0.6f, 1.0f);
+    s2.id = nextId_++;
 
     stars_.push_back(s1);
     stars_.push_back(s2);
@@ -105,59 +132,37 @@ void Simulation::presetSolarSystem() {
     reset();
     auto seed = std::random_device{}();
     rng_ = std::mt19937(seed);
-    std::uniform_real_distribution<float> hue(0.0f, 360.0f);
 
-    // Central star
+    float sunMass = 50.0f;
     Star sun;
     sun.pos = glm::vec2(0.0f, 0.0f);
     sun.vel = glm::vec2(0.0f, 0.0f);
-    sun.mass = 5.0f;
+    sun.mass = sunMass;
     sun.color = glm::vec3(1.0f, 0.9f, 0.5f);
+    sun.id = nextId_++;
     stars_.push_back(sun);
 
-    // Planets
     struct PlanetSpec { float orbit; float mass; };
     PlanetSpec planets[] = {
-        {0.15f, 0.3f}, {0.25f, 0.5f}, {0.38f, 0.4f},
-        {0.55f, 0.8f}, {0.70f, 0.6f},
+        {0.20f, 0.02f}, {0.32f, 0.04f}, {0.48f, 0.03f},
+        {0.65f, 0.06f}, {0.85f, 0.05f},
     };
 
+    std::uniform_real_distribution<float> angleDist(0.0f, 6.2832f);
+
     for (auto& p : planets) {
-        float angle = std::uniform_real_distribution<float>(0.0f, 6.2832f)(rng_);
-        float orbVel = std::sqrt(G_ * sun.mass / p.orbit) * 0.85f;
+        float angle = angleDist(rng_);
+        float orbVel = std::sqrt(G_ * sunMass / p.orbit);
 
         Star pl;
         pl.pos = glm::vec2(std::cos(angle) * p.orbit, std::sin(angle) * p.orbit);
         pl.vel = glm::vec2(-std::sin(angle) * orbVel, std::cos(angle) * orbVel);
         pl.mass = p.mass;
         pl.color = distinctColorFrom(stars_);
+        pl.id = nextId_++;
         stars_.push_back(pl);
     }
     totalEver_ = stars_.size();
-}
-
-void Simulation::presetGalaxy(size_t count) {
-    reset();
-    auto seed = std::random_device{}();
-    rng_ = std::mt19937(seed);
-    std::normal_distribution<float> spread(0.0f, 0.15f);
-
-    for (size_t i = 0; i < count; ++i) {
-        float t = static_cast<float>(i) / count;
-        float radius = t * 0.8f + 0.05f;
-        float angle = t * 12.0f + spread(rng_) * 2.0f;
-        float orbVel = std::sqrt(G_ * 3.0f / radius) * 0.6f;
-
-        Star s;
-        s.pos = glm::vec2(std::cos(angle) * radius + spread(rng_),
-                          std::sin(angle) * radius + spread(rng_));
-        s.vel = glm::vec2(-std::sin(angle) * orbVel + spread(rng_) * 0.1f,
-                           std::cos(angle) * orbVel + spread(rng_) * 0.1f);
-        s.mass = 0.5f + t * 2.0f;
-        s.color = distinctColorFrom(stars_);
-        stars_.push_back(s);
-    }
-    totalEver_ += count;
 }
 
 void Simulation::presetRing(size_t count) {
@@ -175,6 +180,7 @@ void Simulation::presetRing(size_t count) {
         s.vel = glm::vec2(-std::sin(angle) * orbVel, std::cos(angle) * orbVel);
         s.mass = 0.5f;
         s.color = distinctColorFrom(stars_);
+        s.id = nextId_++;
         stars_.push_back(s);
     }
     totalEver_ += count;
@@ -250,7 +256,9 @@ void Simulation::handleCollisions(TrailManager& trails) {
         for (size_t i = 0; i < n; ++i) {
             for (size_t j = i + 1; j < n; ++j) {
                 float dist = glm::length(stars_[j].pos - stars_[i].pos);
-                if (dist < mergeDistance_) {
+                float r1 = physicalRadius(stars_[i].mass);
+                float r2 = physicalRadius(stars_[j].mass);
+                if (dist < r1 + r2) {
                     Star s;
                     s.mass = stars_[i].mass + stars_[j].mass;
                     s.pos  = (stars_[i].pos * stars_[i].mass +
@@ -258,8 +266,8 @@ void Simulation::handleCollisions(TrailManager& trails) {
                     s.vel  = (stars_[i].vel * stars_[i].mass +
                               stars_[j].vel * stars_[j].mass) / s.mass;
                     s.color = distinctColorFrom(stars_);
+                    s.id = std::min(stars_[i].id, stars_[j].id);
 
-                    // Orphan trails for merging stars BEFORE erasing
                     trails.orphanIndex(j);
                     trails.orphanIndex(i);
 

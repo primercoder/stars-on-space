@@ -10,7 +10,7 @@ public:
     TrailManager() = default;
 
     void reset();
-    void sample(const Simulation& sim, float maxAge);
+    void sample(const Simulation& sim, float maxAge, float dt);
     void orphanIndex(size_t idx);
 
     std::vector<Trail>&       trails()       { return trails_; }
@@ -22,5 +22,5 @@ private:
     std::vector<Trail> trails_;
     std::vector<Trail> orphans_;
 
-    void ageAndTrim(std::vector<Trail>& tv, float maxAge);
+    void ageAndTrim(std::vector<Trail>& tv, float maxAge, float dt);
 };

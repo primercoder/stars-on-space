@@ -34,7 +34,7 @@ private:
 
     bool leftDragging_ = false, rightDragging_ = false;
     glm::vec2 dragStart_;
-    double panStartX_, panStartY_;
+    double panPrevX_, panPrevY_;
 
     double lastTime_ = 0.0;
 

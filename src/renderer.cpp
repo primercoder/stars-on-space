@@ -4,12 +4,12 @@
 #include <cstdio>
 #include <cmath>
 #include <vector>
+#include <algorithm>
 
-// Precompute a unit circle for triangle-fan rendering
 static std::vector<glm::vec2>& circleVerts() {
     static std::vector<glm::vec2> verts;
     if (verts.empty()) {
-        constexpr int N = 16;
+        constexpr int N = 32;
         verts.reserve(N);
         for (int i = 0; i < N; ++i) {
             float a = i * 2.0f * 3.14159265f / N;
@@ -22,6 +22,9 @@ static std::vector<glm::vec2>& circleVerts() {
 void Renderer::init() {
     CHECK_GL(glEnable(GL_BLEND));
     CHECK_GL(glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA));
+    CHECK_GL(glEnable(GL_MULTISAMPLE));
+    CHECK_GL(glEnable(GL_LINE_SMOOTH));
+    CHECK_GL(glHint(GL_LINE_SMOOTH_HINT, GL_NICEST));
 }
 
 void Renderer::render(const Simulation& sim, const TrailManager& trails,
@@ -43,23 +46,36 @@ void Renderer::render(const Simulation& sim, const TrailManager& trails,
 
     int fbW, fbH;
     glfwGetFramebufferSize(window, &fbW, &fbH);
-    float pxToWorld = 2.0f / static_cast<float>(fbH) / cam.zoom;
 
-    // Trail glow pass
-    float glowW = pointSize * 1.4f * pxToWorld;
+    // Star size scales with zoom, but has a minimum pixel floor.
+    // starScaleFactor = max(zoom, STAR_MIN_PIXEL_SCALE) / zoom, clamped to [STAR_MIN_PIXEL_SCALE, inf)
+    // At zoom=1: factor=1.  At zoom=0.1: factor=0.15/0.1=1.5 -> pixel size = 1.5*base
+    // Wait, that's wrong. When zoomed out, factor should be < 1 to make stars smaller.
+    // Let me rethink:
+    // pixelRadius = basePixelSize * starScaleFactor
+    // starScaleFactor should be:
+    //   - At zoom=1 (default): 1.0 (normal size)
+    //   - At zoom=10 (zoomed in): 10.0 (10x bigger pixels)
+    //   - At zoom=0.1 (zoomed out): 0.15 minimum (don't shrink below 15%)
+    // So starScaleFactor = max(zoom, Config::STAR_MIN_PIXEL_SCALE)
+    float starScale = std::max(cam.zoom, Config::STAR_MIN_PIXEL_SCALE);
+    float worldRadiusScale = starScale / cam.zoom;
+    float baseWorldSize = 2.0f / static_cast<float>(fbH);
+
+    // Trail passes (trail width should also scale with zoom for consistency)
+    float trailPxToWorld = baseWorldSize * worldRadiusScale;
+    float glowW = pointSize * 1.4f * trailPxToWorld;
     drawTrails(trails.trails(), glowW, glowAlpha_, 2.0f);
     drawTrails(trails.orphans(), glowW, glowAlpha_, 2.0f);
 
-    // Trail core pass
-    float coreW = pointSize * pxToWorld;
+    float coreW = pointSize * trailPxToWorld;
     drawTrails(trails.trails(), coreW, coreAlpha_, 3.0f);
     drawTrails(trails.orphans(), coreW, coreAlpha_, 3.0f);
 
-    // Star glow (large, transparent circles)
-    drawStarCircles(sim.stars(), pointSize * 1.4f * pxToWorld, 0.06f);
-
-    // Star core (small, opaque circles)
-    drawStarCircles(sim.stars(), pointSize * pxToWorld, 1.0f);
+    // Stars: radius scales with mass and zoom
+    float massScaleBase = pointSize * baseWorldSize * worldRadiusScale;
+    drawStarCircles(sim.stars(), massScaleBase, glowAlpha_ * 0.5f, 1.4f);
+    drawStarCircles(sim.stars(), massScaleBase, 1.0f, 1.0f);
 }
 
 void Renderer::drawGrid(const Camera& cam, float aspect, float step) {
@@ -137,16 +153,19 @@ void Renderer::drawTrails(const std::vector<Trail>& tv, float baseW,
     }
 }
 
-void Renderer::drawStarCircles(const StarVector& stars, float radius, float alpha) {
+void Renderer::drawStarCircles(const StarVector& stars, float baseRadius,
+                               float alpha, float sizeMultiplier) {
     auto& cv = circleVerts();
     const int N = (int)cv.size();
     for (auto& s : stars) {
+        float massScale = std::pow(s.mass, Config::MASS_SIZE_POWER);
+        float radius = baseRadius * massScale * sizeMultiplier;
         CHECK_GL(glColor4f(s.color.x, s.color.y, s.color.z, alpha));
         glBegin(GL_TRIANGLE_FAN);
-        glVertex2f(s.pos.x, s.pos.y); // center
+        glVertex2f(s.pos.x, s.pos.y);
         for (int i = 0; i < N; ++i)
             glVertex2f(s.pos.x + cv[i].x * radius, s.pos.y + cv[i].y * radius);
-        glVertex2f(s.pos.x + cv[0].x * radius, s.pos.y + cv[0].y * radius); // close
+        glVertex2f(s.pos.x + cv[0].x * radius, s.pos.y + cv[0].y * radius);
         glEnd();
     }
 }

@@ -28,5 +28,5 @@ private:
 
     void drawGrid(const Camera& cam, float aspect, float step);
     void drawTrails(const std::vector<Trail>& tv, float baseW, float aScale, float aPow);
-    void drawStarCircles(const StarVector& stars, float radius, float alpha);
+    void drawStarCircles(const StarVector& stars, float baseRadius, float alpha, float sizeMultiplier);
 };

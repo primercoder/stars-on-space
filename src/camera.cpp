@@ -1,4 +1,5 @@
 #include "camera.h"
+#include <algorithm>
 
 glm::vec2 Camera::screenToWorld(double sx, double sy, int w, int h, float aspect) const {
     float nx = static_cast<float>(sx) / static_cast<float>(w);
@@ -8,17 +9,17 @@ glm::vec2 Camera::screenToWorld(double sx, double sy, int w, int h, float aspect
     return glm::vec2(wx, wy);
 }
 
-void Camera::pan(double dx, double dy, float aspect) {
-    // Intuitive drag: mouse right → view pans right (offset moves in drag direction)
-    offset.x -= static_cast<float>(dx) * aspect / zoom;
-    offset.y -= static_cast<float>(dy) / zoom;
+void Camera::pan(double dx, double dy, float aspect, float panSpeed) {
+    offset.x -= static_cast<float>(dx) * aspect / zoom * panSpeed;
+    offset.y -= static_cast<float>(dy) / zoom * panSpeed;
 }
 
-void Camera::zoomBy(double factor, float) {
+void Camera::zoomBy(double factor, float aspect) {
+    (void)aspect;
     if (factor > 0.0)
         zoom *= Config::ZOOM_STEP;
     else
         zoom /= Config::ZOOM_STEP;
-    if (zoom < Config::ZOOM_MIN) zoom = Config::ZOOM_MIN;
-    if (zoom > Config::ZOOM_MAX) zoom = Config::ZOOM_MAX;
+    zoom = std::max(zoom, Config::ZOOM_MIN);
+    zoom = std::min(zoom, Config::ZOOM_MAX);
 }
