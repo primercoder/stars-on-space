@@ -292,6 +292,14 @@ void Simulation::handleCollisions(TrailManager& trails) {
                     s.color = distinctColorFrom(stars_);
                     s.id = std::min(stars_[i].id, stars_[j].id);
 
+                    // Safety: guard against NaN from extreme values
+                    if (!std::isfinite(s.pos.x) || !std::isfinite(s.pos.y))
+                        s.pos = (stars_[i].pos + stars_[j].pos) * 0.5;
+                    if (!std::isfinite(s.vel.x) || !std::isfinite(s.vel.y))
+                        s.vel = glm::dvec2(0.0);
+                    if (!std::isfinite(s.radius) || s.radius <= 0.0)
+                        s.radius = std::max(stars_[i].radius, stars_[j].radius);
+
                     trails.orphanIndex(j);
                     trails.orphanIndex(i);
 

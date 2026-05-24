@@ -246,6 +246,7 @@ void Gui::drawMenuBar(Simulation& sim) {
 // ── Settings (CollapsingHeader) ─────────────────────────────────────
 
 void Gui::drawSettings(Simulation& sim, Renderer& renderer, Camera& cam) {
+    ImGui::SetNextWindowSize(ImVec2(420,400),ImGuiCond_FirstUseEver);
     if (!ImGui::Begin("Settings",&showSettings_))
         { ImGui::End(); return; }
 

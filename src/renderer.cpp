@@ -36,6 +36,8 @@ void Renderer::render(const Simulation& sim, const TrailManager& trails,
                        bool showGrid, bool, float pointSize,
                        float, int fbW, int fbH) {
     CHECK_GL(glClearColor(bgColor_.x, bgColor_.y, bgColor_.z, 1.0f));
+    // Clear any lingering GL error from previous frame
+    while (glGetError() != GL_NO_ERROR) {}
     CHECK_GL(glClear(GL_COLOR_BUFFER_BIT));
 
     float invZ = 1.0f / cam.zoom;
@@ -123,7 +125,7 @@ void Renderer::drawTrails(const std::vector<Trail>& tv, float baseW,
 
             double len = glm::length(dir);
             glm::dvec2 perp(0.0);
-            if (len > 1e-10) { dir /= len; perp = glm::dvec2(-dir.y, dir.x); }
+            if (len > 1e-10 && std::isfinite(len)) { dir /= len; perp = glm::dvec2(-dir.y, dir.x); }
 
             float w = t * baseW * 0.5f * wScale;
             float a = t * t;
