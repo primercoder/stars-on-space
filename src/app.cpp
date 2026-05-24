@@ -251,15 +251,18 @@ void App::onMouseButton(int button, int action) {
     } else if (button == GLFW_MOUSE_BUTTON_RIGHT && action == GLFW_PRESS) {
         rightDragging_ = true;
         glfwGetCursorPos(window_, &panPrevX_, &panPrevY_);
+        rightClickPressX_ = panPrevX_;
+        rightClickPressY_ = panPrevY_;
+        rightClickHitIdx_ = findStarAt(simulation_,
+                                       screenToWorld(panPrevX_, panPrevY_));
     } else if (button == GLFW_MOUSE_BUTTON_RIGHT && action == GLFW_RELEASE) {
         rightDragging_ = false;
         double cx, cy;
         glfwGetCursorPos(window_, &cx, &cy);
-        if (std::hypot(cx - panPrevX_, cy - panPrevY_) < 8.0) {
-            glm::vec2 wp = screenToWorld(cx, cy);
-            int hit = findStarAt(simulation_, wp);
-            if (hit >= 0) { gui_.selectStar(hit); gui_.showInspector(); }
+        if (rightClickHitIdx_ >= 0 && cx == rightClickPressX_ && cy == rightClickPressY_) {
+            gui_.selectStar(rightClickHitIdx_); gui_.showInspector();
         }
+        rightClickHitIdx_ = -1;
     }
 }
 
