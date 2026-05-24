@@ -50,11 +50,10 @@ void Renderer::render(const Simulation& sim, const TrailManager& trails,
     if (showGrid) drawGrid(cam, aspect, fbH);
 
     // ── Trail rendering ──────────────────────────────────────────────
-    // Width per trail is scaled by starRadiusAU / REF_RADIUS_AU.
-    // Base width at reference size is pointSize * 2/fbH * max(zoom,0.15)/zoom
-    float baseWS = 2.0f / static_cast<float>(fbH);
-    float starScale = std::max(cam.zoom, Config::STAR_MIN_PIXEL_SCALE);
-    float trailBaseAU = pointSize * baseWS * starScale / cam.zoom;
+    // Width per trail = t * trailBaseAU * 0.5 * wScale.
+    // With trailBaseAU = 2 * REF_RADIUS_AU, front (t=1) half-width = starRadiusAU,
+    // matching the star's core rendering radius exactly.
+    float trailBaseAU = 2.0f * REF_RADIUS_AU;
 
     drawTrails(trails.trails(), trailBaseAU, glowAlpha_, 2.0f);
     drawTrails(trails.orphans(), trailBaseAU, glowAlpha_, 2.0f);
