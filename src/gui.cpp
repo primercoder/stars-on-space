@@ -50,16 +50,6 @@ static void worldToScreen(const Camera& cam, float aspect,
          - (wy - cam.offset.y) * cam.zoom * static_cast<float>(fbH) * 0.5f;
 }
 
-static void fmtDouble(char* buf, size_t sz, double val) {
-    double av = std::fabs(val);
-    if (av == 0.0)                snprintf(buf, sz, "0");
-    else if (av >= 1e10)          snprintf(buf, sz, "%.2e", val);
-    else if (av >= 1e4)           snprintf(buf, sz, "%.1f", val);
-    else if (av >= 1.0)           snprintf(buf, sz, "%.4f", val);
-    else if (av >= 1e-4)          snprintf(buf, sz, "%.6f", val);
-    else                          snprintf(buf, sz, "%.2e", val);
-}
-
 static void fmtDist(char* buf, size_t sz, double au) {
     double m = au * Constants::AU;
     if (m >= Constants::AU * 0.5)
@@ -386,7 +376,6 @@ void Gui::drawStarInspector(Simulation& sim, Camera& cam) {
     if (selectedStarIdx_ >= 0 && selectedStarIdx_ < (int)stars.size()) {
         ImGui::PushID("##editstarsection");
         auto& s = stars[selectedStarIdx_];
-        double spd = glm::length(s.vel);
         ImGui::Separator();
         ImGui::Text("Star #%d (ID %d)  RGB (%.2f,%.2f,%.2f)",
                     selectedStarIdx_,s.id,s.color.r,s.color.g,s.color.b);
