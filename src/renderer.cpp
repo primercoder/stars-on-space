@@ -29,87 +29,68 @@ void Renderer::init() {
 
 void Renderer::render(const Simulation& sim, const TrailManager& trails,
                        const Camera& cam, GLFWwindow* window, float aspect,
-                       bool showGrid, float gridStep, float pointSize) {
+                       bool showGrid, bool, float pointSize,
+                       float, int fbW, int fbH) {
     CHECK_GL(glClearColor(bgColor_.x, bgColor_.y, bgColor_.z, 1.0f));
     CHECK_GL(glClear(GL_COLOR_BUFFER_BIT));
 
+    float invZoom = 1.0f / cam.zoom;
     CHECK_GL(glMatrixMode(GL_PROJECTION));
     CHECK_GL(glLoadIdentity());
-    CHECK_GL(glOrtho(-aspect / cam.zoom, aspect / cam.zoom,
-                     -1.0f / cam.zoom, 1.0f / cam.zoom, -1.0f, 1.0f));
+    CHECK_GL(glOrtho(-aspect * invZoom, aspect * invZoom,
+                     -invZoom, invZoom, -1.0f, 1.0f));
 
     CHECK_GL(glMatrixMode(GL_MODELVIEW));
     CHECK_GL(glLoadIdentity());
     CHECK_GL(glTranslatef(-cam.offset.x, -cam.offset.y, 0.0f));
 
-    if (showGrid) drawGrid(cam, aspect, gridStep);
+    if (showGrid) drawGrid(cam, aspect, fbH);
 
-    int fbW, fbH;
-    glfwGetFramebufferSize(window, &fbW, &fbH);
-
-    // Star size scales with zoom, but has a minimum pixel floor.
-    // starScaleFactor = max(zoom, STAR_MIN_PIXEL_SCALE) / zoom, clamped to [STAR_MIN_PIXEL_SCALE, inf)
-    // At zoom=1: factor=1.  At zoom=0.1: factor=0.15/0.1=1.5 -> pixel size = 1.5*base
-    // Wait, that's wrong. When zoomed out, factor should be < 1 to make stars smaller.
-    // Let me rethink:
-    // pixelRadius = basePixelSize * starScaleFactor
-    // starScaleFactor should be:
-    //   - At zoom=1 (default): 1.0 (normal size)
-    //   - At zoom=10 (zoomed in): 10.0 (10x bigger pixels)
-    //   - At zoom=0.1 (zoomed out): 0.15 minimum (don't shrink below 15%)
-    // So starScaleFactor = max(zoom, Config::STAR_MIN_PIXEL_SCALE)
     float starScale = std::max(cam.zoom, Config::STAR_MIN_PIXEL_SCALE);
-    float worldRadiusScale = starScale / cam.zoom;
-    float baseWorldSize = 2.0f / static_cast<float>(fbH);
+    float wrScale = starScale / cam.zoom;
+    float baseWS = 2.0f / static_cast<float>(fbH);
+    float tBW = pointSize * baseWS * wrScale;
 
-    // Trail passes (trail width should also scale with zoom for consistency)
-    float trailPxToWorld = baseWorldSize * worldRadiusScale;
-    float glowW = pointSize * 1.4f * trailPxToWorld;
-    drawTrails(trails.trails(), glowW, glowAlpha_, 2.0f);
-    drawTrails(trails.orphans(), glowW, glowAlpha_, 2.0f);
+    drawTrails(trails.trails(), tBW * 1.4f, glowAlpha_, 2.0f);
+    drawTrails(trails.orphans(), tBW * 1.4f, glowAlpha_, 2.0f);
+    drawTrails(trails.trails(), tBW, coreAlpha_, 3.0f);
+    drawTrails(trails.orphans(), tBW, coreAlpha_, 3.0f);
 
-    float coreW = pointSize * trailPxToWorld;
-    drawTrails(trails.trails(), coreW, coreAlpha_, 3.0f);
-    drawTrails(trails.orphans(), coreW, coreAlpha_, 3.0f);
-
-    // Stars: radius scales with mass and zoom
-    float massScaleBase = pointSize * baseWorldSize * worldRadiusScale;
-    drawStarCircles(sim.stars(), massScaleBase, glowAlpha_ * 0.5f, 1.4f);
-    drawStarCircles(sim.stars(), massScaleBase, 1.0f, 1.0f);
+    float msB = pointSize * baseWS * wrScale;
+    drawStarCircles(sim.stars(), msB, glowAlpha_ * 0.5f, 1.4f);
+    drawStarCircles(sim.stars(), msB, 1.0f, 1.0f);
 }
 
-void Renderer::drawGrid(const Camera& cam, float aspect, float step) {
+void Renderer::drawGrid(const Camera& cam, float aspect, int fbH) {
     float left   = cam.offset.x - aspect / cam.zoom;
     float right  = cam.offset.x + aspect / cam.zoom;
     float bottom = cam.offset.y - 1.0f / cam.zoom;
     float top    = cam.offset.y + 1.0f / cam.zoom;
 
-    float adaptiveStep = step;
-    while ((right - left) / adaptiveStep > 100) adaptiveStep *= 2.0f;
-    while ((right - left) / adaptiveStep < 20 && adaptiveStep > 0.001f) adaptiveStep /= 2.0f;
+    float range = right - left;
+    float step = 0.1f;
+    const int target = 50;
+    while (range / step > target) step *= 2.0f;
+    while (range / step < target / 2 && step > 1e-12f) step /= 2.0f;
 
-    float x0 = std::floor(left / adaptiveStep) * adaptiveStep;
-    float y0 = std::floor(bottom / adaptiveStep) * adaptiveStep;
+    float x0 = std::floor(left / step) * step;
+    float y0 = std::floor(bottom / step) * step;
 
-    CHECK_GL(glColor4f(0.6f, 0.6f, 0.6f, 0.25f));
+    CHECK_GL(glColor4f(0.6f, 0.6f, 0.6f, 0.2f));
     CHECK_GL(glLineWidth(1.0f));
     glBegin(GL_LINES);
-    for (float x = x0; x <= right; x += adaptiveStep) {
-        glVertex2f(x, bottom); glVertex2f(x, top);
-    }
-    for (float y = y0; y <= top; y += adaptiveStep) {
-        glVertex2f(left, y); glVertex2f(right, y);
-    }
+    for (float x = x0; x <= right; x += step)
+        { glVertex2f(x, bottom); glVertex2f(x, top); }
+    for (float y = y0; y <= top; y += step)
+        { glVertex2f(left, y); glVertex2f(right, y); }
     glEnd();
 
     CHECK_GL(glColor4f(0.4f, 0.5f, 0.8f, 0.4f));
     glBegin(GL_LINES);
-    if (left <= 0.0f && right >= 0.0f) {
-        glVertex2f(0.0f, bottom); glVertex2f(0.0f, top);
-    }
-    if (bottom <= 0.0f && top >= 0.0f) {
-        glVertex2f(left, 0.0f); glVertex2f(right, 0.0f);
-    }
+    if (left <= 0.0f && right >= 0.0f)
+        { glVertex2f(0.0f, bottom); glVertex2f(0.0f, top); }
+    if (bottom <= 0.0f && top >= 0.0f)
+        { glVertex2f(left, 0.0f); glVertex2f(right, 0.0f); }
     glEnd();
 }
 
@@ -125,7 +106,7 @@ void Renderer::drawTrails(const std::vector<Trail>& tv, float baseW,
             float t = 1.0f - (pts[j].age / Config::TRAIL_MAX_AGE);
             if (t < 0.0f) t = 0.0f;
 
-            glm::vec2 dir;
+            glm::dvec2 dir;
             if (j == 0)
                 dir = pts[1].pos - pts[0].pos;
             else if (j == pts.size() - 1)
@@ -133,21 +114,21 @@ void Renderer::drawTrails(const std::vector<Trail>& tv, float baseW,
             else
                 dir = pts[j + 1].pos - pts[j - 1].pos;
 
-            float len = glm::length(dir);
-            glm::vec2 perp(0.0f);
-            if (len > 0.0001f) {
-                dir /= len;
-                perp = glm::vec2(-dir.y, dir.x);
-            }
+            double len = glm::length(dir);
+            glm::dvec2 perp(0.0);
+            if (len > 1e-10) { dir /= len; perp = glm::dvec2(-dir.y, dir.x); }
 
             float w = t * baseW * 0.5f;
             float a = t * t;
             if (aPow > 2.5f) a = a * t;
             a *= aScale;
 
+            glm::vec2 pos = toDisplay(pts[j].pos);
             CHECK_GL(glColor4f(c.x, c.y, c.z, a));
-            glVertex3f(pts[j].pos.x + perp.x * w, pts[j].pos.y + perp.y * w, 0.0f);
-            glVertex3f(pts[j].pos.x - perp.x * w, pts[j].pos.y - perp.y * w, 0.0f);
+            glVertex3f(pos.x + static_cast<float>(perp.x) * w,
+                       pos.y + static_cast<float>(perp.y) * w, 0.0f);
+            glVertex3f(pos.x - static_cast<float>(perp.x) * w,
+                       pos.y - static_cast<float>(perp.y) * w, 0.0f);
         }
         glEnd();
     }
@@ -158,14 +139,15 @@ void Renderer::drawStarCircles(const StarVector& stars, float baseRadius,
     auto& cv = circleVerts();
     const int N = (int)cv.size();
     for (auto& s : stars) {
-        float massScale = std::pow(s.mass, Config::MASS_SIZE_POWER);
+        float massScale = std::pow(static_cast<float>(s.mass / Constants::SOLAR_MASS), 0.33f);
         float radius = baseRadius * massScale * sizeMultiplier;
+        glm::vec2 pos = toDisplay(s.pos);
         CHECK_GL(glColor4f(s.color.x, s.color.y, s.color.z, alpha));
         glBegin(GL_TRIANGLE_FAN);
-        glVertex2f(s.pos.x, s.pos.y);
+        glVertex2f(pos.x, pos.y);
         for (int i = 0; i < N; ++i)
-            glVertex2f(s.pos.x + cv[i].x * radius, s.pos.y + cv[i].y * radius);
-        glVertex2f(s.pos.x + cv[0].x * radius, s.pos.y + cv[0].y * radius);
+            glVertex2f(pos.x + cv[i].x * radius, pos.y + cv[i].y * radius);
+        glVertex2f(pos.x + cv[0].x * radius, pos.y + cv[0].y * radius);
         glEnd();
     }
 }

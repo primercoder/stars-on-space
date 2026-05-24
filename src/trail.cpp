@@ -28,7 +28,7 @@ void TrailManager::sample(const Simulation& sim, float maxAge, float dt) {
         if (trail.points.empty()) {
             trail.points.push_back({sim.stars()[i].pos, 0.0f});
         } else {
-            float dist = glm::length(sim.stars()[i].pos - trail.points.back().pos);
+            double dist = glm::length(sim.stars()[i].pos - trail.points.back().pos);
             if (dist >= Config::TRAIL_MIN_DIST) {
                 trail.points.push_back({sim.stars()[i].pos, 0.0f});
             }

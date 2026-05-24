@@ -4,6 +4,8 @@
 #include "camera.h"
 #include <GLFW/glfw3.h>
 
+class Simulation;
+
 class Renderer {
 public:
     Renderer() = default;
@@ -11,7 +13,8 @@ public:
 
     void render(const Simulation& sim, const TrailManager& trails,
                 const Camera& cam, GLFWwindow* window, float aspect,
-                bool showGrid, float gridStep, float pointSize);
+                bool showGrid, bool showLabels, float pointSize,
+                float simSpeed, int fbW, int fbH);
 
     void setBackground(const glm::vec3& bg) { bgColor_ = bg; }
     const glm::vec3& background() const     { return bgColor_; }
@@ -26,7 +29,7 @@ private:
     float glowAlpha_ = Config::TRAIL_GLOW_ALPHA;
     float coreAlpha_ = Config::TRAIL_CORE_ALPHA;
 
-    void drawGrid(const Camera& cam, float aspect, float step);
+    void drawGrid(const Camera& cam, float aspect, int fbH);
     void drawTrails(const std::vector<Trail>& tv, float baseW, float aScale, float aPow);
     void drawStarCircles(const StarVector& stars, float baseRadius, float alpha, float sizeMultiplier);
 };

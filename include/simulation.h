@@ -9,19 +9,16 @@ class Simulation {
 public:
     Simulation() = default;
 
-    void init(size_t numStars);
+    void init();
     void reset();
-    void advance(float dt);
+    void advance(double dt);
     void handleCollisions(TrailManager& trails);
-    void addStar(const glm::vec2& pos, const glm::vec2& vel, float mass);
+    void addStar(const glm::dvec2& pos, const glm::dvec2& vel,
+                 double mass, double radius);
     void removeStar(size_t index);
-    float energy() const;
+    double energy() const;
 
-    static float physicalRadius(float mass) {
-        return Config::MERGE_RADIUS_SCALE * std::pow(mass, 1.0f / 3.0f);
-    }
-
-    void presetRandom(size_t count);
+    // Presets
     void presetBinary();
     void presetSolarSystem();
     void presetRing(size_t count);
@@ -30,8 +27,8 @@ public:
     const StarVector& stars() const { return stars_; }
     size_t totalEver() const        { return totalEver_; }
 
-    void setG(float g) { G_ = g; }
-    float getG() const { return G_; }
+    double getG() const { return G_; }
+    void   setG(double g) { G_ = g; }
 
     int nextId() const { return nextId_; }
 
@@ -39,7 +36,9 @@ private:
     StarVector stars_;
     size_t totalEver_ = 0;
     int nextId_ = 0;
-    float G_ = Config::G_DEFAULT;
+    double G_ = Config::G_DEFAULT;
+    double spawnMass_   = Config::SPAWN_MASS;
+    double spawnRadius_ = Config::SPAWN_RADIUS;
     std::mt19937 rng_;
 
     glm::vec3 generateLightColor();
@@ -47,7 +46,7 @@ private:
 
     void derivative(const StarVector& src, StarVector& dst) const;
     void integrateTo(StarVector& out, const StarVector& base,
-                     const StarVector& k, float dt) const;
-    void integrateInplace(StarVector& base, const StarVector& k, float dt) const;
-    void substepRK4(float dt);
+                     const StarVector& k, double dt) const;
+    void integrateInplace(StarVector& base, const StarVector& k, double dt) const;
+    void substepRK4(double dt);
 };

@@ -6,6 +6,98 @@
 #include <cmath>
 #include <algorithm>
 #include <string>
+#include <cstring>
+
+// ── helpers ──────────────────────────────────────────────────────────
+
+static void sliderD(const char* label, double* v, double min, double max,
+                     const char* fmt) {
+    float w = ImGui::CalcItemWidth();
+    ImGui::SetNextItemWidth(w * 0.62f);
+    float fv = static_cast<float>(*v);
+    ImGui::SliderFloat(("##sl" + std::string(label)).c_str(), &fv,
+                       static_cast<float>(min), static_cast<float>(max), fmt);
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(w * 0.36f);
+    ImGui::InputDouble(("##in" + std::string(label)).c_str(), v, 0.0, 0.0, fmt,
+                       ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CharsScientific);
+    ImGui::SameLine();
+    ImGui::TextUnformatted(label);
+    *v = std::clamp(*v, min, max);
+}
+
+static void sliderF(const char* label, float* v, float min, float max,
+                     const char* fmt) {
+    float w = ImGui::CalcItemWidth();
+    ImGui::SetNextItemWidth(w * 0.62f);
+    ImGui::SliderFloat(("##sl" + std::string(label)).c_str(), v, min, max, fmt);
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(w * 0.36f);
+    ImGui::InputFloat(("##in" + std::string(label)).c_str(), v, 0.0f, 0.0f, fmt,
+                      ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CharsScientific);
+    ImGui::SameLine();
+    ImGui::TextUnformatted(label);
+    *v = std::clamp(*v, min, max);
+}
+
+// World (AU) → screen (pixel) coordinate conversion
+static void worldToScreen(const Camera& cam, float aspect,
+                           int fbW, int fbH,
+                           float wx, float wy,
+                           float& sx, float& sy) {
+    sx = (wx - cam.offset.x) * cam.zoom * static_cast<float>(fbH) * 0.5f
+         + static_cast<float>(fbW) * 0.5f;
+    sy = static_cast<float>(fbH) * 0.5f
+         - (wy - cam.offset.y) * cam.zoom * static_cast<float>(fbH) * 0.5f;
+}
+
+static void fmtDouble(char* buf, size_t sz, double val) {
+    double av = std::fabs(val);
+    if (av == 0.0)                snprintf(buf, sz, "0");
+    else if (av >= 1e10)          snprintf(buf, sz, "%.2e", val);
+    else if (av >= 1e4)           snprintf(buf, sz, "%.1f", val);
+    else if (av >= 1.0)           snprintf(buf, sz, "%.4f", val);
+    else if (av >= 1e-4)          snprintf(buf, sz, "%.6f", val);
+    else                          snprintf(buf, sz, "%.2e", val);
+}
+
+static void fmtDist(char* buf, size_t sz, double au) {
+    double m = au * Constants::AU;
+    if (m >= Constants::AU * 0.5)
+        snprintf(buf, sz, "%.4f AU", au);
+    else if (m >= 1000.0)
+        snprintf(buf, sz, "%.2f km", m / 1000.0);
+    else
+        snprintf(buf, sz, "%.1f m", m);
+}
+
+static void fmtTimeScale(char* buf, size_t sz, double speed) {
+    if (speed >= Constants::EARTH_YEAR)
+        snprintf(buf, sz, "1 real s = %.2f years", speed / Constants::EARTH_YEAR);
+    else if (speed >= Constants::DAY_S)
+        snprintf(buf, sz, "1 real s = %.2f days", speed / Constants::DAY_S);
+    else if (speed >= 3600.0)
+        snprintf(buf, sz, "1 real s = %.2f h", speed / 3600.0);
+    else if (speed >= 60.0)
+        snprintf(buf, sz, "1 real s = %.2f min", speed / 60.0);
+    else
+        snprintf(buf, sz, "1 real s = %.2f s", speed);
+}
+
+// ── background presets ──────────────────────────────────────────────
+static const char* kBgNames[] = {
+    "Deep Space", "Nebula", "Cosmic Dust", "Blood Moon",
+    "Emerald", "Twilight", "Midnight Blue"
+};
+static const glm::vec3 kBgColors[] = {
+    {0.00f,0.00f,0.02f}, {0.02f,0.01f,0.04f}, {0.03f,0.02f,0.01f},
+    {0.06f,0.00f,0.00f}, {0.00f,0.03f,0.01f}, {0.01f,0.01f,0.05f},
+    {0.00f,0.00f,0.06f}
+};
+
+enum { kBgPresetCount = sizeof(kBgNames) / sizeof(kBgNames[0]) };
+
+// ── Gui implementation ──────────────────────────────────────────────
 
 Gui::Gui() : initialized_(false) {}
 Gui::~Gui() {
@@ -20,32 +112,28 @@ bool Gui::init(GLFWwindow* window) {
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGui::StyleColorsDark();
-
-    auto& style = ImGui::GetStyle();
-    style.WindowRounding    = 4.0f;
-    style.FrameRounding     = 3.0f;
-    style.GrabRounding      = 3.0f;
-    style.WindowBorderSize  = 1.0f;
-    style.FrameBorderSize   = 0.0f;
-    style.WindowMenuButtonPosition = ImGuiDir_None;
+    auto& s = ImGui::GetStyle();
+    s.WindowRounding = 4; s.FrameRounding = 3; s.GrabRounding = 3;
+    s.WindowBorderSize = 1; s.FrameBorderSize = 0;
+    s.WindowMenuButtonPosition = ImGuiDir_None;
 
     ImVec4* c = ImGui::GetStyle().Colors;
-    c[ImGuiCol_WindowBg]          = ImVec4(0.06f, 0.06f, 0.10f, 0.94f);
-    c[ImGuiCol_TitleBg]           = ImVec4(0.10f, 0.12f, 0.20f, 1.0f);
-    c[ImGuiCol_TitleBgActive]     = ImVec4(0.15f, 0.18f, 0.30f, 1.0f);
-    c[ImGuiCol_FrameBg]           = ImVec4(0.12f, 0.14f, 0.22f, 1.0f);
-    c[ImGuiCol_FrameBgHovered]    = ImVec4(0.20f, 0.22f, 0.35f, 1.0f);
-    c[ImGuiCol_FrameBgActive]     = ImVec4(0.25f, 0.28f, 0.42f, 1.0f);
-    c[ImGuiCol_Button]            = ImVec4(0.20f, 0.30f, 0.55f, 1.0f);
-    c[ImGuiCol_ButtonHovered]     = ImVec4(0.30f, 0.45f, 0.75f, 1.0f);
-    c[ImGuiCol_ButtonActive]      = ImVec4(0.15f, 0.25f, 0.45f, 1.0f);
-    c[ImGuiCol_Header]            = ImVec4(0.20f, 0.30f, 0.55f, 0.6f);
-    c[ImGuiCol_HeaderHovered]     = ImVec4(0.30f, 0.45f, 0.75f, 0.8f);
-    c[ImGuiCol_CheckMark]         = ImVec4(0.50f, 0.75f, 1.00f, 1.0f);
-    c[ImGuiCol_SliderGrab]        = ImVec4(0.40f, 0.60f, 0.90f, 1.0f);
-    c[ImGuiCol_SliderGrabActive]  = ImVec4(0.60f, 0.80f, 1.00f, 1.0f);
-    c[ImGuiCol_Separator]         = ImVec4(0.30f, 0.35f, 0.50f, 0.8f);
-    c[ImGuiCol_Border]            = ImVec4(0.25f, 0.30f, 0.45f, 1.0f);
+    c[ImGuiCol_WindowBg]         = ImVec4(0.06f,0.06f,0.10f,0.94f);
+    c[ImGuiCol_TitleBg]          = ImVec4(0.10f,0.12f,0.20f,1.0f);
+    c[ImGuiCol_TitleBgActive]    = ImVec4(0.15f,0.18f,0.30f,1.0f);
+    c[ImGuiCol_FrameBg]          = ImVec4(0.12f,0.14f,0.22f,1.0f);
+    c[ImGuiCol_FrameBgHovered]   = ImVec4(0.20f,0.22f,0.35f,1.0f);
+    c[ImGuiCol_FrameBgActive]    = ImVec4(0.25f,0.28f,0.42f,1.0f);
+    c[ImGuiCol_Button]           = ImVec4(0.20f,0.30f,0.55f,1.0f);
+    c[ImGuiCol_ButtonHovered]    = ImVec4(0.30f,0.45f,0.75f,1.0f);
+    c[ImGuiCol_ButtonActive]     = ImVec4(0.15f,0.25f,0.45f,1.0f);
+    c[ImGuiCol_Header]           = ImVec4(0.20f,0.30f,0.55f,0.6f);
+    c[ImGuiCol_HeaderHovered]    = ImVec4(0.30f,0.45f,0.75f,0.8f);
+    c[ImGuiCol_CheckMark]        = ImVec4(0.50f,0.75f,1.00f,1.0f);
+    c[ImGuiCol_SliderGrab]       = ImVec4(0.40f,0.60f,0.90f,1.0f);
+    c[ImGuiCol_SliderGrabActive] = ImVec4(0.60f,0.80f,1.00f,1.0f);
+    c[ImGuiCol_Separator]        = ImVec4(0.30f,0.35f,0.50f,0.8f);
+    c[ImGuiCol_Border]           = ImVec4(0.25f,0.30f,0.45f,1.0f);
 
     ImGui_ImplGlfw_InitForOpenGL(window, true);
     ImGui_ImplOpenGL3_Init("#version 130");
@@ -53,75 +141,55 @@ bool Gui::init(GLFWwindow* window) {
     return true;
 }
 
-void Gui::beginFrame() {
-    ImGui_ImplOpenGL3_NewFrame();
-    ImGui_ImplGlfw_NewFrame();
-    ImGui::NewFrame();
-}
-
-void Gui::endFrame() {
-    ImGui::Render();
-    ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-}
-
-bool Gui::wantsMouse() const    { return ImGui::GetIO().WantCaptureMouse; }
+void Gui::beginFrame() { ImGui_ImplOpenGL3_NewFrame(); ImGui_ImplGlfw_NewFrame(); ImGui::NewFrame(); }
+void Gui::endFrame()   { ImGui::Render(); ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData()); }
+bool Gui::wantsMouse()    const { return ImGui::GetIO().WantCaptureMouse; }
 bool Gui::wantsKeyboard() const { return ImGui::GetIO().WantCaptureKeyboard; }
 
-// Slider with editable input on the right
-static void sliderFloat(const char* label, float* v, float min, float max,
-                        const char* format, float power = 1.0f) {
-    float w = ImGui::CalcItemWidth();
-    ImGui::SetNextItemWidth(w * 0.62f);
-    ImGui::SliderFloat(("##sl" + std::string(label)).c_str(), v, min, max, format, power);
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(w * 0.36f);
-    ImGui::InputFloat(("##in" + std::string(label)).c_str(), v, 0.0f, 0.0f, format,
-                      ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CharsScientific);
-    ImGui::SameLine();
-    ImGui::TextUnformatted(label);
-    *v = std::clamp(*v, min, max);
-}
+// ── draw() ───────────────────────────────────────────────────────────
 
 int Gui::draw(Simulation& sim, Camera& cam, Renderer& renderer,
-               TrailManager&, float, float) {
+               TrailManager&, float aspect) {
     triggerScreenshot_ = false;
-    triggerReset_      = false;
+    triggerReset_ = false;
     triggerClearTrails_ = false;
     triggerCameraReset_ = false;
-    requestDeleteIdx_  = -1;
+    requestDeleteIdx_ = -1;
 
     drawMenuBar(sim);
 
-    if (showStarInspector_)
-        drawStarInspector(sim, cam);
+    if (showStarInspector_) drawStarInspector(sim, cam);
 
-    if (showHelp_)
-        drawHelp();
-
-    if (showSettings_)
-        drawSettings(renderer);
-
-    if (showSimWindow_)
-        drawSimWindow(sim);
+    if (showHelp_)          drawHelp();
+    if (showSettings_)      drawSettings(sim, renderer, cam);
 
     drawAboutPopup();
 
-    ImGui::SetNextWindowPos(
-        ImVec2(ImGui::GetIO().DisplaySize.x - 10, ImGui::GetIO().DisplaySize.y - 10),
-        ImGuiCond_Always, ImVec2(1.0f, 1.0f));
+    // ── HUD (bottom-right) ──
+    ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x-10,
+                                   ImGui::GetIO().DisplaySize.y-10),
+                            ImGuiCond_Always, ImVec2(1,1));
     ImGui::SetNextWindowBgAlpha(0.45f);
     if (ImGui::Begin("##status", nullptr,
-                     ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
-                     ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove |
+                     ImGuiWindowFlags_NoTitleBar|ImGuiWindowFlags_NoResize|
+                     ImGuiWindowFlags_AlwaysAutoResize|ImGuiWindowFlags_NoMove|
                      ImGuiWindowFlags_NoSavedSettings)) {
         ImGui::Text("Stars: %zu  FPS: %.0f", sim.stars().size(), ImGui::GetIO().Framerate);
-        if (paused_) { ImGui::SameLine(); ImGui::TextColored(ImVec4(1,0.8f,0,1), " PAUSED"); }
-        if (trackingEnabled_) { ImGui::SameLine(); ImGui::TextColored(ImVec4(0,1,0.6f,1), " TRACKING"); }
+        if (paused_) { ImGui::SameLine(); ImGui::TextColored(ImVec4(1,0.8f,0,1)," PAUSED"); }
+        if (trackingEnabled_) { ImGui::SameLine(); ImGui::TextColored(ImVec4(0,1,0.6f,1)," TRACK"); }
     }
     ImGui::End();
 
+    // ── Grid coordinate labels and scale bar ──
+    int fbW = (int)ImGui::GetIO().DisplaySize.x;
+    int fbH = (int)ImGui::GetIO().DisplaySize.y;
+    if (showLabels_) drawGridLabels(cam, aspect, fbW, fbH);
+    drawScaleBar(cam, fbW, fbH);
+
     return -1;
 }
+
+// ── Menu bar ─────────────────────────────────────────────────────────
 
 void Gui::drawMenuBar(Simulation& sim) {
     if (!ImGui::BeginMainMenuBar()) return;
@@ -129,153 +197,168 @@ void Gui::drawMenuBar(Simulation& sim) {
     if (ImGui::BeginMenu("File")) {
         if (ImGui::MenuItem("Save Screenshot (PNG)", "F2")) triggerScreenshot_ = true;
         ImGui::Separator();
-        if (ImGui::MenuItem(paused_ ? "Resume" : "Pause", "Space")) paused_ = !paused_;
-        if (ImGui::MenuItem("Reset", "R"))                          triggerReset_ = true;
+        if (ImGui::MenuItem(paused_?"Resume":"Pause","Space")) paused_=!paused_;
+        if (ImGui::MenuItem("Reset","R"))                     triggerReset_=true;
         ImGui::Separator();
-        if (ImGui::MenuItem("Exit", "ESC"))
+        if (ImGui::MenuItem("Exit","ESC"))
             glfwSetWindowShouldClose(glfwGetCurrentContext(), GLFW_TRUE);
         ImGui::EndMenu();
     }
 
     if (ImGui::BeginMenu("Simulation")) {
-        ImGui::MenuItem("Show Controls", nullptr, &showSimWindow_);
+        if (ImGui::MenuItem("Settings")) showSettings_ = true;
+        if (ImGui::MenuItem("Pause/Resume","Space")) paused_ = !paused_;
+        if (ImGui::MenuItem("Reset","R")) triggerReset_ = true;
         ImGui::EndMenu();
     }
 
     if (ImGui::BeginMenu("Presets")) {
-        if (ImGui::MenuItem("Random (30)")) {
-            sim.presetRandom(30); setClearTrails();
-            showStarInspector_ = false; showSimWindow_ = false;
-            trackingEnabled_ = false;
-        }
         if (ImGui::MenuItem("Binary Star")) {
             sim.presetBinary(); setClearTrails();
-            showStarInspector_ = false; showSimWindow_ = false;
-            trackingEnabled_ = false;
+            showStarInspector_=false; trackingEnabled_=false;
         }
         if (ImGui::MenuItem("Solar System")) {
             sim.presetSolarSystem(); setClearTrails();
-            showStarInspector_ = false; showSimWindow_ = false;
-            trackingEnabled_ = false;
+            showStarInspector_=false; trackingEnabled_=false;
         }
         if (ImGui::MenuItem("Ring (20)")) {
             sim.presetRing(20); setClearTrails();
-            showStarInspector_ = false; showSimWindow_ = false;
-            trackingEnabled_ = false;
+            showStarInspector_=false; trackingEnabled_=false;
         }
         ImGui::EndMenu();
     }
 
     if (ImGui::BeginMenu("View")) {
-        ImGui::MenuItem("Star Inspector", "I", &showStarInspector_);
-        ImGui::MenuItem("Grid", "G", &showGrid_);
+        ImGui::MenuItem("Star Inspector","I",&showStarInspector_);
+        ImGui::MenuItem("Grid Lines","G",&showGrid_);
+        ImGui::MenuItem("Coordinate Labels","N",&showLabels_);
         ImGui::Separator();
-        ImGui::MenuItem("Settings", nullptr, &showSettings_);
+        ImGui::MenuItem("Settings",nullptr,&showSettings_);
+        ImGui::MenuItem("Fullscreen","F11");
         ImGui::EndMenu();
     }
 
     if (ImGui::BeginMenu("Help")) {
-        if (ImGui::MenuItem("Controls && Features")) showHelp_ = !showHelp_;
-        if (ImGui::MenuItem("About")) showAboutPopup_ = true;
+        if (ImGui::MenuItem("Controls && Features")) showHelp_=!showHelp_;
+        if (ImGui::MenuItem("About")) showAboutPopup_=true;
         ImGui::EndMenu();
     }
-
     ImGui::EndMainMenuBar();
 }
 
-// --- About popup (rendered outside menu bar) ---
+// ── Settings (CollapsingHeader) ─────────────────────────────────────
 
-void Gui::drawAboutPopup() {
-    if (!showAboutPopup_) return;
-    ImGui::OpenPopup("About Stars in Space");
-    showAboutPopup_ = false;
+void Gui::drawSettings(Simulation& sim, Renderer& renderer, Camera& cam) {
+    if (!ImGui::Begin("Settings",&showSettings_,ImGuiWindowFlags_AlwaysAutoResize))
+        { ImGui::End(); return; }
 
-    if (ImGui::BeginPopupModal("About Stars in Space", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::Text("Stars in Space v1.0");
-        ImGui::Separator();
-        ImGui::TextWrapped("N-body gravity simulation with real-time OpenGL rendering.");
-        ImGui::TextWrapped("Newtonian physics + RK4 integration + trail visualization.");
-        ImGui::TextWrapped("Star tracking, collision merging, configurable settings.");
-        ImGui::Separator();
-        ImGui::TextWrapped("GitHub: https://github.com/primercoder/stars-on-space");
-        ImGui::Separator();
-        if (ImGui::Button("Close", ImVec2(120, 0)))
-            ImGui::CloseCurrentPopup();
-        ImGui::EndPopup();
-    }
-}
-
-// --- Simulation standalone window ---
-
-void Gui::drawSimWindow(Simulation& sim) {
-    if (!ImGui::Begin("Simulation Controls", &showSimWindow_, ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::End();
-        return;
+    // Physics
+    if (ImGui::CollapsingHeader("Physics", ImGuiTreeNodeFlags_DefaultOpen)) {
+        double g = sim.getG();
+        sliderD("Grav. Constant G", &g, 1e-15, 1e-5, "%.2e");
+        sim.setG(g);
+        if (ImGui::SmallButton("Restore##G")) sim.setG(Constants::G_SI);
+        ImGui::SetItemTooltip("Reset G to real physical value (6.674e-11)");
     }
 
-    ImGui::SeparatorText("Physics");
-    sliderFloat("Sim Speed", &simSpeed_, 0.0f, 10.0f, "%.2f");
-    ImGui::SetItemTooltip("Simulation speed. 0 = paused, 1 = real-time.");
+    // Display
+    if (ImGui::CollapsingHeader("Display", ImGuiTreeNodeFlags_DefaultOpen)) {
+        ImGui::Checkbox("Grid Lines", &showGrid_);
+        ImGui::Checkbox("Coordinate Labels", &showLabels_);
+        sliderF("Star Size",&pointSize_,2,64,"%.0f");
+        ImGui::SetItemTooltip("Base pixel size, scaled by mass^(1/3) and zoom.");
+        sliderF("Trail Length",&trailLen_,0.05f,5,"%.2f");
+        ImGui::SetItemTooltip("Seconds of trail visible.");
+    }
 
-    float g = sim.getG();
-    sliderFloat("Gravity G", &g, 0.001f, 1.0f, "%.3f");
-    sim.setG(g);
-    ImGui::SetItemTooltip("Gravitational constant. Higher = stronger pull.");
+    // Spawn Defaults
+    if (ImGui::CollapsingHeader("Spawn Defaults")) {
+        ImGui::TextUnformatted("Properties for stars created by left-click drag:");
+        sliderD("Mass (kg)",&spawnMass_, 1e20, 1e31, "%.2e");
+        ImGui::SetItemTooltip("Mass in kg. Default = Earth mass (5.97e24).");
+        sliderD("Radius (m)",&spawnRadius_, 1e5, 1e9, "%.2e");
+        ImGui::SetItemTooltip("Radius in m. Default = Earth radius (6.37e6).");
+        if (ImGui::SmallButton("Restore Earth defaults")) {
+            spawnMass_ = Constants::EARTH_MASS;
+            spawnRadius_ = Constants::EARTH_RADIUS;
+        }
+    }
 
-    ImGui::SeparatorText("Camera");
-    sliderFloat("Pan Speed", &panSpeed_, 0.1f, 10.0f, "%.1f");
-    ImGui::SetItemTooltip("Right-drag panning sensitivity.");
+    // Background
+    if (ImGui::CollapsingHeader("Background")) {
+        int prev = selBgPreset_;
+        ImGui::Combo("Preset",&selBgPreset_,kBgNames,kBgPresetCount);
+        if (selBgPreset_ != prev)
+            renderer.setBackground(kBgColors[selBgPreset_]);
+        float bg[3] = {renderer.background().r,renderer.background().g,renderer.background().b};
+        if (ImGui::ColorEdit3("Custom",bg,ImGuiColorEditFlags_Float))
+            renderer.setBackground(glm::vec3(bg[0],bg[1],bg[2]));
+    }
+
+    // Performance
+    if (ImGui::CollapsingHeader("Performance")) {
+        sliderF("Target FPS",&targetFps_,24,480,"%.0f");
+        ImGui::SetItemTooltip("Frame rate cap.");
+        sliderF("Sim Speed",&simSpeed_,0.0f,1e6f,"%.2e");
+        ImGui::SetItemTooltip("Time multiplier. 1 = real-time, 86400 = 1 day/s.");
+    }
+
+    ImGui::Separator();
+    if (ImGui::Button("Reset Camera",ImVec2(140,0))) triggerCameraReset_=true;
+    ImGui::SameLine();
+    if (ImGui::Button("Close",ImVec2(80,0))) showSettings_=false;
 
     ImGui::End();
 }
 
-// --- Star Inspector ---
+// ── Star Inspector ───────────────────────────────────────────────────
 
 void Gui::drawStarInspector(Simulation& sim, Camera& cam) {
     if (!showStarInspector_) return;
-    ImGui::SetNextWindowSize(ImVec2(560, 460), ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("Star Inspector", &showStarInspector_)) {
-        ImGui::End();
-        return;
-    }
+    ImGui::SetNextWindowSize(ImVec2(600,460),ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin("Star Inspector",&showStarInspector_))
+        { ImGui::End(); return; }
 
     auto& stars = sim.stars();
-    ImGui::Text("Total: %zu stars  |  Energy: %+.4f", stars.size(), sim.energy());
+    ImGui::Text("Total: %zu  Energy: %+.4e J",stars.size(),sim.energy());
 
-    float tableHeight = ImGui::GetContentRegionAvail().y - 140;
-    if (tableHeight < 100) tableHeight = 100;
-
-    ImGui::BeginChild("##table", ImVec2(0, tableHeight), true);
-    if (ImGui::BeginTable("##stars", 8,
-            ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY |
-            ImGuiTableFlags_Borders | ImGuiTableFlags_Resizable)) {
+    float th = ImGui::GetContentRegionAvail().y - 140;
+    if (th < 100) th = 100;
+    ImGui::BeginChild("##tab",ImVec2(0,th),true);
+    if (ImGui::BeginTable("##st",9,
+            ImGuiTableFlags_RowBg|ImGuiTableFlags_ScrollY|
+            ImGuiTableFlags_Borders|ImGuiTableFlags_Resizable)) {
         ImGui::TableSetupColumn("ID");
-        ImGui::TableSetupColumn("Pos X");
-        ImGui::TableSetupColumn("Pos Y");
-        ImGui::TableSetupColumn("Vx");
-        ImGui::TableSetupColumn("Vy");
-        ImGui::TableSetupColumn("|V|");
-        ImGui::TableSetupColumn("Mass");
-        ImGui::TableSetupColumn("Radius");
+        ImGui::TableSetupColumn("Pos X (AU)");
+        ImGui::TableSetupColumn("Pos Y (AU)");
+        ImGui::TableSetupColumn("Vx (km/s)");
+        ImGui::TableSetupColumn("Vy (km/s)");
+        ImGui::TableSetupColumn("|V| (km/s)");
+        ImGui::TableSetupColumn("Mass (kg)");
+        ImGui::TableSetupColumn("Radius (m)");
+        ImGui::TableSetupColumn("Dens.");
         ImGui::TableHeadersRow();
 
         for (int i = 0; i < (int)stars.size(); ++i) {
             auto& s = stars[i];
-            float speed = glm::length(s.vel);
-            float rad = Simulation::physicalRadius(s.mass);
+            double spd = glm::length(s.vel);
+            double px = s.pos.x / Constants::AU;
+            double py = s.pos.y / Constants::AU;
+            double vxk = s.vel.x / 1000.0, vyk = s.vel.y / 1000.0, spdk = spd / 1000.0;
+            double dens = s.mass / (4.0/3.0*Constants::PI*s.radius*s.radius*s.radius);
             ImGui::TableNextRow();
             ImGui::TableSetColumnIndex(0);
-            if (ImGui::Selectable(std::to_string(s.id).c_str(), selectedStarIdx_ == i,
-                                  ImGuiSelectableFlags_SpanAllColumns)) {
+            if (ImGui::Selectable(std::to_string(s.id).c_str(),selectedStarIdx_==i,
+                                  ImGuiSelectableFlags_SpanAllColumns))
                 selectedStarIdx_ = i;
-            }
-            ImGui::TableSetColumnIndex(1); ImGui::Text("%.4f", s.pos.x);
-            ImGui::TableSetColumnIndex(2); ImGui::Text("%.4f", s.pos.y);
-            ImGui::TableSetColumnIndex(3); ImGui::Text("%.4f", s.vel.x);
-            ImGui::TableSetColumnIndex(4); ImGui::Text("%.4f", s.vel.y);
-            ImGui::TableSetColumnIndex(5); ImGui::Text("%.4f", speed);
-            ImGui::TableSetColumnIndex(6); ImGui::Text("%.2f", s.mass);
-            ImGui::TableSetColumnIndex(7); ImGui::Text("%.4f", rad);
+            ImGui::TableSetColumnIndex(1); ImGui::Text("%.4e",px);
+            ImGui::TableSetColumnIndex(2); ImGui::Text("%.4e",py);
+            ImGui::TableSetColumnIndex(3); ImGui::Text("%.4e",vxk);
+            ImGui::TableSetColumnIndex(4); ImGui::Text("%.4e",vyk);
+            ImGui::TableSetColumnIndex(5); ImGui::Text("%.4e",spdk);
+            ImGui::TableSetColumnIndex(6); ImGui::Text("%.2e",s.mass);
+            ImGui::TableSetColumnIndex(7); ImGui::Text("%.2e",s.radius);
+            ImGui::TableSetColumnIndex(8); ImGui::Text("%.1f",dens);
         }
         ImGui::EndTable();
     }
@@ -283,181 +366,195 @@ void Gui::drawStarInspector(Simulation& sim, Camera& cam) {
 
     if (selectedStarIdx_ >= 0 && selectedStarIdx_ < (int)stars.size()) {
         auto& s = stars[selectedStarIdx_];
-        float speed = glm::length(s.vel);
+        double spd = glm::length(s.vel);
         ImGui::Separator();
-        ImGui::Text("Star #%d (ID %d)  RGB: (%.2f,%.2f,%.2f)",
-                    selectedStarIdx_, s.id, s.color.r, s.color.g, s.color.b);
-        ImGui::Text("Pos: (%.4f, %.4f)  Vel: (%.4f, %.4f)  |V|: %.4f  Mass: %.2f",
-                    s.pos.x, s.pos.y, s.vel.x, s.vel.y, speed, s.mass);
+        ImGui::Text("Star #%d (ID %d)  RGB (%.2f,%.2f,%.2f)",
+                    selectedStarIdx_,s.id,s.color.r,s.color.g,s.color.b);
+        ImGui::Text("Pos (AU): (%.4e, %.4e)  Vel (km/s): (%.4e, %.4e)  |V|: %.4e km/s",
+                    s.pos.x/Constants::AU, s.pos.y/Constants::AU,
+                    s.vel.x/1000.0, s.vel.y/1000.0, spd/1000.0);
+        ImGui::Text("Mass: %.3e kg  Radius: %.3e m  Density: %.1f kg/m^3",
+                    s.mass, s.radius,
+                    s.mass/(4.0/3.0*Constants::PI*s.radius*s.radius*s.radius));
 
-        if (ImGui::Button("Jump To", ImVec2(90, 0)))
-            cam.jumpTo(s.pos);
-
+        if (ImGui::Button("Jump To",ImVec2(90,0))) cam.jumpTo(toDisplay(s.pos));
         ImGui::SameLine();
-        if (ImGui::Button(trackingEnabled_ && trackedStarIdx_ == selectedStarIdx_
-                          ? "Untrack" : "Track", ImVec2(80, 0))) {
-            if (trackingEnabled_ && trackedStarIdx_ == selectedStarIdx_) {
-                trackingEnabled_ = false; trackedStarIdx_ = -1;
-            } else {
-                trackingEnabled_ = true; trackedStarIdx_ = selectedStarIdx_;
-            }
+        if (ImGui::Button(trackingEnabled_&&trackedStarIdx_==selectedStarIdx_
+                          ?"Untrack":"Track",ImVec2(80,0))) {
+            if (trackingEnabled_&&trackedStarIdx_==selectedStarIdx_)
+                { trackingEnabled_=false; trackedStarIdx_=-1; }
+            else
+                { trackingEnabled_=true; trackedStarIdx_=selectedStarIdx_; }
         }
         ImGui::SameLine();
-        if (ImGui::Button("Delete", ImVec2(70, 0))) {
+        if (ImGui::Button("Delete",ImVec2(70,0))) {
             requestDeleteIdx_ = selectedStarIdx_;
             selectedStarIdx_ = -1;
-            if (trackingEnabled_ && trackedStarIdx_ == selectedStarIdx_) {
-                trackingEnabled_ = false; trackedStarIdx_ = -1;
-            }
+            trackingEnabled_=false; trackedStarIdx_=-1;
         }
-        ImGui::SetItemTooltip("Remove this star from the simulation.");
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(90);
+        static int lastSel = -1;
+        static double newMass = Constants::EARTH_MASS;
+        if (selectedStarIdx_ != lastSel) { newMass = s.mass; lastSel = selectedStarIdx_; }
+        ImGui::InputDouble("Mass kg",&newMass,0,0,"%.2e",
+                           ImGuiInputTextFlags_EnterReturnsTrue|ImGuiInputTextFlags_CharsScientific);
+        ImGui::SameLine();
+        if (ImGui::Button("Set",ImVec2(50,0)))
+            s.mass = std::max(newMass, 1.0);
 
         ImGui::SameLine();
-        ImGui::SetNextItemWidth(80);
-        static int lastSelected = -1;
-        static float newMass = 1.0f;
-        if (selectedStarIdx_ != lastSelected) {
-            newMass = stars[selectedStarIdx_].mass;
-            lastSelected = selectedStarIdx_;
-        }
-        ImGui::InputFloat("Mass", &newMass, 0.1f, 1.0f, "%.2f");
+        static double newRad = Constants::EARTH_RADIUS;
+        static int lastSelR = -1;
+        if (selectedStarIdx_ != lastSelR) { newRad = s.radius; lastSelR = selectedStarIdx_; }
+        ImGui::InputDouble("Radius m",&newRad,0,0,"%.2e",
+                          ImGuiInputTextFlags_EnterReturnsTrue|ImGuiInputTextFlags_CharsScientific);
         ImGui::SameLine();
-        if (ImGui::Button("Set", ImVec2(50, 0)))
-            s.mass = std::max(newMass, 0.01f);
+        if (ImGui::Button("Set R",ImVec2(50,0)))
+            s.radius = std::max(newRad, 1.0);
     } else if (!stars.empty()) {
         ImGui::Separator();
-        ImGui::TextDisabled("Select a star in the table above");
+        ImGui::TextDisabled("Select a star in the table");
     }
-
     ImGui::End();
 }
 
-// --- Settings ---
+// ── Grid coordinate labels (ImGui overlay) ──────────────────────────
 
-static const char* bgNames[] = {
-    "Deep Space", "Nebula", "Cosmic Dust", "Blood Moon", "Emerald", "Twilight"
-};
-static const glm::vec3 bgPresets[] = {
-    {0.00f, 0.00f, 0.02f},
-    {0.02f, 0.01f, 0.04f},
-    {0.03f, 0.02f, 0.01f},
-    {0.06f, 0.00f, 0.00f},
-    {0.00f, 0.03f, 0.01f},
-    {0.01f, 0.01f, 0.05f},
-};
+void Gui::drawGridLabels(const Camera& cam, float aspect, int fbW, int fbH) {
+    float left   = cam.offset.x - aspect / cam.zoom;
+    float right  = cam.offset.x + aspect / cam.zoom;
+    float bottom = cam.offset.y - 1.0f / cam.zoom;
+    float top    = cam.offset.y + 1.0f / cam.zoom;
 
-void Gui::drawSettings(Renderer& renderer) {
-    if (!ImGui::Begin("Settings", &showSettings_, ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::End();
-        return;
+    // Same adaptive step as renderer grid
+    float range = right - left;
+    float step = 0.1f;
+    const int target = 50;
+    while (range / step > target) step *= 2.0f;
+    while (range / step < target/2 && step > 1e-12f) step /= 2.0f;
+
+    // Throttle label density: want labels ~150 px apart
+    float labelPx = step * cam.zoom * fbH * 0.5f;
+    float labelStep = step;
+    if (labelPx < 150.0f) {
+        int mult = (int)(150.0f / labelPx) + 1;
+        int p2 = 1; while (p2 < mult) p2 *= 2;
+        labelStep *= (float)p2;
     }
 
-    ImGui::SeparatorText("Display");
-    ImGui::Checkbox("Show Grid", &showGrid_);
-    sliderFloat("Grid Step", &gridStep_, 0.01f, 1.0f, "%.2f");
-    ImGui::SetItemTooltip("Base grid spacing. Adaptive: auto-adjusts when too dense/sparse.");
-    sliderFloat("Star Size", &pointSize_, 2.0f, 64.0f, "%.0f");
-    ImGui::SetItemTooltip("Base pixel size. Scaled by mass^(1/3) and zoom.");
-    sliderFloat("Trail Length", &trailLen_, 0.05f, 5.0f, "%.2f");
-    ImGui::SetItemTooltip("Seconds of trail visible.");
+    auto* dl = ImGui::GetForegroundDrawList();
+    ImU32 col = IM_COL32(120,140,230,200);
+    char buf[48];
 
-    ImGui::SeparatorText("Background");
-    ImGui::TextUnformatted("Presets:");
-    ImGui::Indent(8);
-    for (int i = 0; i < IM_ARRAYSIZE(bgNames); ++i) {
-        if (i > 0) ImGui::SameLine();
-        ImVec4 col(bgPresets[i].r, bgPresets[i].g, bgPresets[i].b, 1.0f);
-        ImGui::PushStyleColor(ImGuiCol_Button, col);
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, col);
-        if (ImGui::Button(bgNames[i])) {
-            renderer.setBackground(bgPresets[i]);
-        }
-        ImGui::PopStyleColor(2);
+    // X labels (bottom edge)
+    float x0 = std::floor(left / labelStep) * labelStep;
+    for (float x = x0; x <= right; x += labelStep) {
+        if (std::fabs(x) < labelStep * 0.01f) continue;
+        float sx, sy;
+        worldToScreen(cam, aspect, fbW, fbH, x, bottom, sx, sy);
+        fmtDouble(buf, sizeof(buf), (double)x);
+        dl->AddText(ImVec2(sx-20, sy+2), col, buf);
     }
-    ImGui::Unindent(8);
-
-    float bg[3] = {renderer.background().r, renderer.background().g, renderer.background().b};
-    if (ImGui::ColorEdit3("Custom", bg, ImGuiColorEditFlags_Float))
-        renderer.setBackground(glm::vec3(bg[0], bg[1], bg[2]));
-
-    ImGui::SeparatorText("Performance");
-    sliderFloat("Target FPS", &targetFps_, 24.0f, 480.0f, "%.0f");
-    ImGui::SetItemTooltip("Frame rate cap. Higher = smoother, more CPU/GPU.");
-
-    ImGui::Separator();
-    if (ImGui::Button("Reset Camera", ImVec2(140, 0)))
-        triggerCameraReset_ = true;
-    ImGui::SameLine();
-    if (ImGui::Button("Close", ImVec2(80, 0))) showSettings_ = false;
-
-    ImGui::End();
+    // Y labels (left edge)
+    float y0 = std::floor(bottom / labelStep) * labelStep;
+    for (float y = y0; y <= top; y += labelStep) {
+        if (std::fabs(y) < labelStep * 0.01f) continue;
+        float sx, sy;
+        worldToScreen(cam, aspect, fbW, fbH, left, y, sx, sy);
+        fmtDouble(buf, sizeof(buf), (double)y);
+        dl->AddText(ImVec2(sx+2, sy-8), col, buf);
+    }
 }
 
-// --- Help ---
+// ── Scale bar (ImGui overlay) ───────────────────────────────────────
+
+void Gui::drawScaleBar(const Camera& cam, int fbW, int fbH) {
+    auto* dl = ImGui::GetForegroundDrawList();
+    int bx = 20, by = fbH - 60;
+    int maxW = 200;
+
+    // World span of maxW pixels at current zoom
+    double worldSpan = (double)maxW * 2.0 / (cam.zoom * (double)fbH);
+    double nice = worldSpan;
+    double sc = std::pow(10.0, std::floor(std::log10(nice)));
+    nice = std::floor(nice / sc) * sc;
+    if (nice < sc * 0.1) nice = sc * 0.1;
+    if (nice > worldSpan) nice /= 10.0;
+    if (nice <= 0.0) nice = worldSpan * 0.5;
+
+    int pw = (int)(nice * cam.zoom * fbH * 0.5);
+    if (pw > maxW) pw = maxW;
+    if (pw < 20) pw = 20;
+
+    ImU32 lineCol = IM_COL32(200,200,200,200);
+    dl->AddLine(ImVec2((float)bx,(float)by), ImVec2((float)(bx+pw),(float)by), lineCol);
+    dl->AddLine(ImVec2((float)bx,(float)(by-5)), ImVec2((float)bx,(float)(by+5)), lineCol);
+    dl->AddLine(ImVec2((float)(bx+pw),(float)(by-5)), ImVec2((float)(bx+pw),(float)(by+5)), lineCol);
+
+    char buf[64];
+    fmtDist(buf, sizeof(buf), nice);
+    dl->AddText(ImVec2((float)bx, (float)(by-20)), lineCol, buf);
+
+    // Time scale
+    fmtTimeScale(buf, sizeof(buf), (double)simSpeed_);
+    ImU32 timeCol = IM_COL32(180,200,255,180);
+    dl->AddText(ImVec2((float)bx, (float)(by+10)), timeCol, buf);
+}
+
+// ── Help ────────────────────────────────────────────────────────────
 
 void Gui::drawHelp() {
-    ImGui::SetNextWindowSize(ImVec2(540, 520), ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("Controls & Features", &showHelp_, ImGuiWindowFlags_NoCollapse)) {
-        ImGui::End();
-        return;
-    }
+    ImGui::SetNextWindowSize(ImVec2(560,540),ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin("Controls && Features",&showHelp_,ImGuiWindowFlags_NoCollapse))
+        { ImGui::End(); return; }
 
-    if (ImGui::CollapsingHeader("Controls", ImGuiTreeNodeFlags_DefaultOpen)) {
-        ImGui::BulletText("Left-drag:     Launch star (direction & speed = mouse throw)");
-        ImGui::BulletText("  (click on empty space only)");
-        ImGui::BulletText("Right-drag:    Pan camera");
-        ImGui::BulletText("  (click on star = open Star Inspector)");
-        ImGui::BulletText("Scroll:        Zoom in/out");
-        ImGui::BulletText("Space:         Pause/Resume");
-        ImGui::BulletText("R:             Reset simulation");
-        ImGui::BulletText("G:             Toggle grid");
-        ImGui::BulletText("I:             Toggle Star Inspector");
-        ImGui::BulletText("U:             Stop star tracking");
-        ImGui::BulletText("F2:            Save screenshot (PNG)");
-        ImGui::BulletText("F11:           Toggle fullscreen");
-        ImGui::BulletText("ESC:           Exit");
+    if (ImGui::CollapsingHeader("Controls",ImGuiTreeNodeFlags_DefaultOpen)) {
+        ImGui::BulletText("Left-drag:   Launch star (drag from empty space)");
+        ImGui::BulletText("Right-click: Open Star Inspector (on a star)");
+        ImGui::BulletText("Right-drag:  Pan camera");
+        ImGui::BulletText("Scroll:      Zoom in/out");
+        ImGui::BulletText("Space:       Pause/Resume  |  R: Reset");
+        ImGui::BulletText("G:           Grid  |  N: Labels  |  I: Inspector");
+        ImGui::BulletText("U:           Stop tracking  |  F2: Screenshot");
+        ImGui::BulletText("F11:         Fullscreen  |  ESC: Exit");
     }
-
-    if (ImGui::CollapsingHeader("Simulation Controls", ImGuiTreeNodeFlags_DefaultOpen)) {
-        ImGui::BulletText("Sim Speed:  Time multiplier. 0 = paused, 1 = real-time.");
-        ImGui::BulletText("Gravity G:  Gravitational strength. Higher = stronger pull.");
-        ImGui::BulletText("Pan Speed:  Right-drag camera sensitivity.");
+    if (ImGui::CollapsingHeader("Settings",ImGuiTreeNodeFlags_DefaultOpen)) {
+        ImGui::BulletText("Physics: Gravitational constant G (SI), merge by volume.");
+        ImGui::BulletText("Display: Star size, trail length, grid/labels toggles.");
+        ImGui::BulletText("Spawn:   Default mass & radius for left-click stars.");
+        ImGui::BulletText("Background: Preset colors or custom picker.");
+        ImGui::BulletText("Perf:    Frame rate cap (FPS), simulation speed.");
     }
-
-    if (ImGui::CollapsingHeader("Settings")) {
-        ImGui::BulletText("Grid:       Coordinate overlay.");
-        ImGui::BulletText("Grid Step:  Base spacing. Adaptive: auto-doubles if too dense.");
-        ImGui::BulletText("Star Size:  Base pixel size. Scales with mass and zoom.");
-        ImGui::BulletText("Trail Len:  Trail duration in seconds.");
-        ImGui::BulletText("Background: Preset colors + custom color picker.");
-        ImGui::BulletText("Target FPS: Frame rate cap. Higher = smoother, more GPU.");
-        ImGui::BulletText("Merge is automatic based on 3D volume overlap.");
-    }
-
     if (ImGui::CollapsingHeader("Star Tracking")) {
-        ImGui::BulletText("In Star Inspector (I), select a star and click \"Track\".");
-        ImGui::BulletText("Camera keeps star within central 50%% of the viewport.");
-        ImGui::BulletText("Press U or click \"Untrack\" to stop tracking.");
-        ImGui::BulletText("Only one star at a time.");
+        ImGui::BulletText("In Inspector (I), select a star -> \"Track\".");
+        ImGui::BulletText("Camera keeps star within central 50%% of viewport.");
+        ImGui::BulletText("Press U or \"Untrack\" to release.");
     }
-
-    if (ImGui::CollapsingHeader("Presets")) {
-        ImGui::BulletText("Random:        N random stars with random velocities.");
-        ImGui::BulletText("Binary Star:   Two equal-mass stars in mutual circular orbit.");
-        ImGui::BulletText("Solar System:  Sun (mass=50) + 5 planets in circular orbits.");
-        ImGui::BulletText("Ring (20):     20 stars uniformly on a circular ring.");
-    }
-
     if (ImGui::CollapsingHeader("Physics Model")) {
-        ImGui::TextWrapped("Newtonian N-body: F = G * m1 * m2 / r^2 between every pair.");
-        ImGui::TextWrapped("Integrator: 4th-order Runge-Kutta (RK4) with substeps.");
-        ImGui::TextWrapped("Collisions: inelastic merge. Radius = R0 * M^(1/3) (3D volume).");
-        ImGui::TextWrapped("Mercury-style trail rendering with age-based fade.");
+        ImGui::TextWrapped("Newtonian N-body: F = G*m1*m2/r^2, SI units (m, kg, s).");
+        ImGui::TextWrapped("Integrator: RK4 with substeps for stability.");
+        ImGui::TextWrapped("Collisions: volume-conservative merge: R^3 = R1^3 + R2^3.");
+        ImGui::TextWrapped("Star radius independent of mass (variable density).");
+        ImGui::TextWrapped("Scale bar at bottom-left shows AU/km/m + time ratio.");
     }
-
     ImGui::End();
 }
 
-void Gui::drawDisplayControls(Renderer& renderer, Camera& cam) {
-    (void)renderer; (void)cam;
+// ── About popup ─────────────────────────────────────────────────────
+
+void Gui::drawAboutPopup() {
+    if (!showAboutPopup_) return;
+    ImGui::OpenPopup("About Stars in Space");
+    showAboutPopup_ = false;
+    if (ImGui::BeginPopupModal("About Stars in Space",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::Text("Stars in Space v1.0");
+        ImGui::Separator();
+        ImGui::TextWrapped("N-body gravity simulation with real-world SI units.");
+        ImGui::TextWrapped("Real-time OpenGL rendering, RK4 integration.");
+        ImGui::TextWrapped("GitHub: https://github.com/primercoder/stars-on-space");
+        ImGui::Separator();
+        if (ImGui::Button("Close",ImVec2(120,0))) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
 }

@@ -19,25 +19,10 @@ glm::vec3 Simulation::distinctColorFrom(const StarVector& existing) {
     return generateLightColor();
 }
 
-void Simulation::init(size_t numStars) {
-    auto unif = std::uniform_real_distribution<float>(-1.0f, 1.0f);
-    auto unif2 = std::uniform_real_distribution<float>(-0.3f, 0.3f);
-    auto seed = std::random_device{}();
-    rng_ = std::mt19937(seed);
-
+void Simulation::init() {
     stars_.clear();
     nextId_ = 0;
-    stars_.reserve(numStars);
-    for (size_t i = 0; i < numStars; ++i) {
-        Star s;
-        s.pos = glm::vec2(unif(rng_), unif(rng_));
-        s.vel = glm::vec2(unif2(rng_), unif2(rng_)) * Config::SPEED_SCALE;
-        s.mass = 1.0f;
-        s.color = distinctColorFrom(stars_);
-        s.id = nextId_++;
-        stars_.push_back(s);
-    }
-    totalEver_ += numStars;
+    totalEver_ = 0;
 }
 
 void Simulation::reset() {
@@ -51,14 +36,14 @@ void Simulation::removeStar(size_t index) {
         stars_.erase(stars_.begin() + index);
 }
 
-float Simulation::energy() const {
+double Simulation::energy() const {
     double potE = 0.0;
     for (size_t i = 0; i < stars_.size(); i++) {
         for (size_t j = i + 1; j < stars_.size(); j++) {
             double r = glm::length(stars_[j].pos - stars_[i].pos);
             const double minR = Config::MIN_RADIUS;
             if (r < minR) r = minR;
-            potE += -static_cast<double>(G_) * stars_[i].mass * stars_[j].mass / r;
+            potE += -G_ * stars_[i].mass * stars_[j].mass / r;
         }
     }
     double movE = 0.0;
@@ -66,14 +51,16 @@ float Simulation::energy() const {
         double v = glm::length(s.vel);
         movE += 0.5 * s.mass * v * v;
     }
-    return static_cast<float>(movE + potE);
+    return movE + potE;
 }
 
-void Simulation::addStar(const glm::vec2& pos, const glm::vec2& vel, float mass) {
+void Simulation::addStar(const glm::dvec2& pos, const glm::dvec2& vel,
+                          double mass, double radius) {
     Star s;
     s.pos = pos;
     s.vel = vel;
     s.mass = mass;
+    s.radius = radius;
     s.color = distinctColorFrom(stars_);
     s.id = nextId_++;
     stars_.push_back(s);
@@ -82,44 +69,34 @@ void Simulation::addStar(const glm::vec2& pos, const glm::vec2& vel, float mass)
 
 // --- Presets ---
 
-void Simulation::presetRandom(size_t count) {
-    reset();
-    auto unif = std::uniform_real_distribution<float>(-1.0f, 1.0f);
-    auto unif2 = std::uniform_real_distribution<float>(-0.3f, 0.3f);
-    auto seed = std::random_device{}();
-    rng_ = std::mt19937(seed);
-
-    stars_.reserve(count);
-    for (size_t i = 0; i < count; ++i) {
-        Star s;
-        s.pos = glm::vec2(unif(rng_), unif(rng_));
-        s.vel = glm::vec2(unif2(rng_), unif2(rng_)) * Config::SPEED_SCALE;
-        s.mass = 1.0f;
-        s.color = distinctColorFrom(stars_);
-        s.id = nextId_++;
-        stars_.push_back(s);
-    }
-    totalEver_ += count;
-}
-
 void Simulation::presetBinary() {
     reset();
     auto seed = std::random_device{}();
     rng_ = std::mt19937(seed);
 
-    float dist = 0.3f;
-    float v = std::sqrt(G_ * 1.0f / (2.0f * dist));
+    // Two solar-mass stars separated by 0.05 AU
+    double dist = 0.05 * Constants::AU;
+    double mass = Constants::SOLAR_MASS;
+
+    // Circular orbit around common COM
+    // v = sqrt(G * M_total / (4 * r_com)) where r_com = dist/2
+    // For equal masses: each orbits COM at dist/2
+    // G * M1 * M2 / dist^2 = M1 * v^2 / (dist/2)
+    // v^2 = G * M_other / (2 * dist)
+    double v = std::sqrt(G_ * mass / (2.0 * dist));
 
     Star s1, s2;
-    s1.pos = glm::vec2(-dist / 2.0f, 0.0f);
-    s1.vel = glm::vec2(0.0f, v);
-    s1.mass = 1.0f;
+    s1.pos = glm::dvec2(-dist / 2.0, 0.0);
+    s1.vel = glm::dvec2(0.0, v);
+    s1.mass = mass;
+    s1.radius = Constants::SOLAR_RADIUS;
     s1.color = glm::vec3(1.0f, 0.6f, 0.6f);
     s1.id = nextId_++;
 
-    s2.pos = glm::vec2(dist / 2.0f, 0.0f);
-    s2.vel = glm::vec2(0.0f, -v);
-    s2.mass = 1.0f;
+    s2.pos = glm::dvec2(dist / 2.0, 0.0);
+    s2.vel = glm::dvec2(0.0, -v);
+    s2.mass = mass;
+    s2.radius = Constants::SOLAR_RADIUS;
     s2.color = glm::vec3(0.6f, 0.6f, 1.0f);
     s2.id = nextId_++;
 
@@ -133,32 +110,46 @@ void Simulation::presetSolarSystem() {
     auto seed = std::random_device{}();
     rng_ = std::mt19937(seed);
 
-    float sunMass = 50.0f;
+    // Sun
     Star sun;
-    sun.pos = glm::vec2(0.0f, 0.0f);
-    sun.vel = glm::vec2(0.0f, 0.0f);
-    sun.mass = sunMass;
+    sun.pos = glm::dvec2(0.0);
+    sun.vel = glm::dvec2(0.0);
+    sun.mass = Constants::SOLAR_MASS;
+    sun.radius = Constants::SOLAR_RADIUS;
     sun.color = glm::vec3(1.0f, 0.9f, 0.5f);
     sun.id = nextId_++;
     stars_.push_back(sun);
 
-    struct PlanetSpec { float orbit; float mass; };
-    PlanetSpec planets[] = {
-        {0.20f, 0.02f}, {0.32f, 0.04f}, {0.48f, 0.03f},
-        {0.65f, 0.06f}, {0.85f, 0.05f},
+    // Real solar system (simplified circular orbits)
+    struct PlanetData {
+        const char* name;
+        double orbitAU;
+        double mass;      // kg
+        double radius;    // m
+        glm::vec3 color;
+    };
+    PlanetData planets[] = {
+        {"Mercury", 0.387, 3.301e23, 2.4397e6,  {0.7f,0.7f,0.7f}},
+        {"Venus",   0.723, 4.867e24, 6.0518e6,  {0.9f,0.7f,0.3f}},
+        {"Earth",   1.000, 5.972e24, 6.371e6,   {0.3f,0.6f,1.0f}},
+        {"Mars",    1.524, 6.417e23, 3.3895e6,  {0.8f,0.4f,0.2f}},
+        {"Jupiter", 5.203, 1.898e27, 6.9911e7,  {0.8f,0.6f,0.4f}},
+        {"Saturn",  9.537, 5.683e26, 5.8232e7,  {0.7f,0.7f,0.5f}},
     };
 
-    std::uniform_real_distribution<float> angleDist(0.0f, 6.2832f);
+    std::uniform_real_distribution<double> angleDist(0.0, 2.0 * Constants::PI);
 
     for (auto& p : planets) {
-        float angle = angleDist(rng_);
-        float orbVel = std::sqrt(G_ * sunMass / p.orbit);
+        double orbitR = p.orbitAU * Constants::AU;
+        double orbVel = std::sqrt(G_ * sun.mass / orbitR);
+        double angle = angleDist(rng_);
 
         Star pl;
-        pl.pos = glm::vec2(std::cos(angle) * p.orbit, std::sin(angle) * p.orbit);
-        pl.vel = glm::vec2(-std::sin(angle) * orbVel, std::cos(angle) * orbVel);
+        pl.pos = glm::dvec2(std::cos(angle) * orbitR, std::sin(angle) * orbitR);
+        pl.vel = glm::dvec2(-std::sin(angle) * orbVel, std::cos(angle) * orbVel);
         pl.mass = p.mass;
-        pl.color = distinctColorFrom(stars_);
+        pl.radius = p.radius;
+        pl.color = p.color;
         pl.id = nextId_++;
         stars_.push_back(pl);
     }
@@ -169,16 +160,23 @@ void Simulation::presetRing(size_t count) {
     reset();
     auto seed = std::random_device{}();
     rng_ = std::mt19937(seed);
+    std::uniform_real_distribution<double> angleDist(0.0, 2.0 * Constants::PI);
 
-    float radius = 0.5f;
-    float orbVel = std::sqrt(G_ * static_cast<float>(count) * 0.5f / radius);
+    double radius = 0.1 * Constants::AU;
+    double bodyMass = Constants::EARTH_MASS * 0.1;
+    // Total mass of the ring exerts collective gravity; approximate with
+    // central-point-mass approximation: v = sqrt(G * totalMass / radius)
+    // where totalMass ≈ count * bodyMass
+    double totalMass = static_cast<double>(count) * bodyMass;
+    double orbVel = std::sqrt(G_ * totalMass / radius);
 
     for (size_t i = 0; i < count; ++i) {
-        float angle = static_cast<float>(i) / count * 6.2832f;
+        double angle = angleDist(rng_);
         Star s;
-        s.pos = glm::vec2(std::cos(angle) * radius, std::sin(angle) * radius);
-        s.vel = glm::vec2(-std::sin(angle) * orbVel, std::cos(angle) * orbVel);
-        s.mass = 0.5f;
+        s.pos = glm::dvec2(std::cos(angle) * radius, std::sin(angle) * radius);
+        s.vel = glm::dvec2(-std::sin(angle) * orbVel, std::cos(angle) * orbVel);
+        s.mass = bodyMass;
+        s.radius = 0.3 * Constants::EARTH_RADIUS;
         s.color = distinctColorFrom(stars_);
         s.id = nextId_++;
         stars_.push_back(s);
@@ -186,53 +184,54 @@ void Simulation::presetRing(size_t count) {
     totalEver_ += count;
 }
 
-// --- Physics ---
+// --- Physics (double-precision, SI) ---
 
 void Simulation::derivative(const StarVector& src, StarVector& dst) const {
     size_t n = src.size();
     dst.assign(n, Star());
     for (size_t i = 0; i < n; ++i) {
         dst[i].pos = src[i].vel;
-        glm::vec2 acc(0.0f);
+        glm::dvec2 acc(0.0);
         for (size_t j = 0; j < n; ++j) {
             if (i == j) continue;
             auto r12 = src[j].pos - src[i].pos;
-            float r2 = glm::dot(r12, r12);
-            const float minR2 = Config::MIN_RADIUS * Config::MIN_RADIUS;
+            double r2 = glm::dot(r12, r12);
+            const double minR2 = Config::MIN_RADIUS * Config::MIN_RADIUS;
             if (r2 < minR2) r2 = minR2;
-            float invR = 1.0f / std::sqrt(r2);
-            float invR3 = invR * invR * invR;
-            acc += static_cast<float>(G_ * src[j].mass) * r12 * invR3;
+            double invR = 1.0 / std::sqrt(r2);
+            double invR3 = invR * invR * invR;
+            acc += G_ * src[j].mass * r12 * invR3;
         }
         dst[i].vel = acc;
     }
 }
 
 void Simulation::integrateTo(StarVector& out, const StarVector& base,
-                              const StarVector& k, float dt) const {
+                              const StarVector& k, double dt) const {
     size_t n = base.size();
     out.resize(n);
     for (size_t i = 0; i < n; ++i) {
         out[i].pos  = base[i].pos  + k[i].pos * dt;
         out[i].vel  = base[i].vel  + k[i].vel * dt;
         out[i].mass = base[i].mass;
+        out[i].radius = base[i].radius;
         out[i].color = base[i].color;
     }
 }
 
-void Simulation::integrateInplace(StarVector& base, const StarVector& k, float dt) const {
+void Simulation::integrateInplace(StarVector& base, const StarVector& k, double dt) const {
     for (size_t i = 0; i < base.size(); ++i) {
         base[i].pos += k[i].pos * dt;
         base[i].vel += k[i].vel * dt;
     }
 }
 
-void Simulation::substepRK4(float dt) {
+void Simulation::substepRK4(double dt) {
     StarVector k1, k2, k3, k4, tmp;
     derivative(stars_, k1);
-    integrateTo(tmp, stars_, k1, dt / 2.0f);
+    integrateTo(tmp, stars_, k1, dt / 2.0);
     derivative(tmp, k2);
-    integrateTo(tmp, stars_, k2, dt / 2.0f);
+    integrateTo(tmp, stars_, k2, dt / 2.0);
     derivative(tmp, k3);
     integrateTo(tmp, stars_, k3, dt);
     derivative(tmp, k4);
@@ -240,12 +239,21 @@ void Simulation::substepRK4(float dt) {
     size_t n = stars_.size();
     StarVector k(n);
     for (size_t i = 0; i < n; ++i) {
-        k[i].pos  = (k1[i].pos + k2[i].pos * 2.0f + k3[i].pos * 2.0f + k4[i].pos) * (1.0f / 6.0f);
-        k[i].vel  = (k1[i].vel + k2[i].vel * 2.0f + k3[i].vel * 2.0f + k4[i].vel) * (1.0f / 6.0f);
+        k[i].pos  = (k1[i].pos + k2[i].pos * 2.0 + k3[i].pos * 2.0 + k4[i].pos) * (1.0 / 6.0);
+        k[i].vel  = (k1[i].vel + k2[i].vel * 2.0 + k3[i].vel * 2.0 + k4[i].vel) * (1.0 / 6.0);
         k[i].mass = stars_[i].mass;
+        k[i].radius = stars_[i].radius;
         k[i].color = stars_[i].color;
     }
     integrateInplace(stars_, k, dt);
+}
+
+void Simulation::advance(double dt) {
+    constexpr size_t n = Config::INTEGRATOR_SUBSTEPS;
+    const double subdt = dt / static_cast<double>(n);
+    for (size_t i = 0; i < n; ++i) {
+        substepRK4(subdt);
+    }
 }
 
 void Simulation::handleCollisions(TrailManager& trails) {
@@ -255,16 +263,23 @@ void Simulation::handleCollisions(TrailManager& trails) {
         size_t n = stars_.size();
         for (size_t i = 0; i < n; ++i) {
             for (size_t j = i + 1; j < n; ++j) {
-                float dist = glm::length(stars_[j].pos - stars_[i].pos);
-                float r1 = physicalRadius(stars_[i].mass);
-                float r2 = physicalRadius(stars_[j].mass);
-                if (dist < r1 + r2) {
+                double dist = glm::length(stars_[j].pos - stars_[i].pos);
+                double rSum = stars_[i].radius + stars_[j].radius;
+                if (dist < rSum) {
                     Star s;
-                    s.mass = stars_[i].mass + stars_[j].mass;
-                    s.pos  = (stars_[i].pos * stars_[i].mass +
-                              stars_[j].pos * stars_[j].mass) / s.mass;
-                    s.vel  = (stars_[i].vel * stars_[i].mass +
-                              stars_[j].vel * stars_[j].mass) / s.mass;
+                    double m1 = stars_[i].mass, m2 = stars_[j].mass;
+                    double r1 = stars_[i].radius, r2 = stars_[j].radius;
+
+                    s.mass = m1 + m2;
+                    s.pos  = (stars_[i].pos * m1 + stars_[j].pos * m2) / s.mass;
+                    s.vel  = (stars_[i].vel * m1 + stars_[j].vel * m2) / s.mass;
+
+                    // Volume-conservative merge: V_new = V1 + V2
+                    double v1 = r1 * r1 * r1;
+                    double v2 = r2 * r2 * r2;
+                    s.radius = std::cbrt(v1 + v2);
+
+                    // Density = mass / volume(radius)
                     s.color = distinctColorFrom(stars_);
                     s.id = std::min(stars_[i].id, stars_[j].id);
 
@@ -280,13 +295,5 @@ void Simulation::handleCollisions(TrailManager& trails) {
             }
         }
         next_round:;
-    }
-}
-
-void Simulation::advance(float dt) {
-    constexpr size_t n = Config::INTEGRATOR_SUBSTEPS;
-    const float subdt = dt / static_cast<float>(n);
-    for (size_t i = 0; i < n; ++i) {
-        substepRK4(subdt);
     }
 }
