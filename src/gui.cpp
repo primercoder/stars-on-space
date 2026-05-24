@@ -246,7 +246,7 @@ void Gui::drawMenuBar(Simulation& sim) {
 // ── Settings (CollapsingHeader) ─────────────────────────────────────
 
 void Gui::drawSettings(Simulation& sim, Renderer& renderer, Camera& cam) {
-    if (!ImGui::Begin("Settings",&showSettings_,ImGuiWindowFlags_AlwaysAutoResize))
+    if (!ImGui::Begin("Settings",&showSettings_))
         { ImGui::End(); return; }
 
     // Physics
@@ -321,9 +321,14 @@ void Gui::drawStarInspector(Simulation& sim, Camera& cam) {
     auto& stars = sim.stars();
     ImGui::Text("Total: %zu  Energy: %+.4e J",stars.size(),sim.energy());
 
-    float th = ImGui::GetContentRegionAvail().y - 140;
-    if (th < 100) th = 100;
-    ImGui::BeginChild("##tab",ImVec2(0,th),true);
+    float fullH = ImGui::GetContentRegionAvail().y;
+    static float splitRatio = 0.55f;
+    float tabH = fullH * splitRatio;
+    if (tabH < 80.0f) tabH = 80.0f;
+    if (tabH > fullH - 190.0f) tabH = fullH - 190.0f;
+
+    // ── Table (with internal resize splitter) ──
+    ImGui::BeginChild("##tab",ImVec2(0,tabH),ImGuiChildFlags_Borders);
     if (ImGui::BeginTable("##st",9,
             ImGuiTableFlags_RowBg|ImGuiTableFlags_ScrollY|
             ImGuiTableFlags_Borders|ImGuiTableFlags_Resizable)) {
@@ -362,6 +367,16 @@ void Gui::drawStarInspector(Simulation& sim, Camera& cam) {
         ImGui::EndTable();
     }
     ImGui::EndChild();
+
+    // ── Draggable splitter ──
+    ImGui::InvisibleButton("##inspSplit",ImVec2(-1,6));
+    if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
+    if (ImGui::IsItemActive()) {
+        float dy = ImGui::GetIO().MouseDelta.y;
+        splitRatio += dy / fullH;
+        if (splitRatio < 0.15f) splitRatio = 0.15f;
+        if (splitRatio > 0.85f) splitRatio = 0.85f;
+    }
 
     if (selectedStarIdx_ >= 0 && selectedStarIdx_ < (int)stars.size()) {
         auto& s = stars[selectedStarIdx_];
@@ -573,21 +588,24 @@ void Gui::drawHelp() {
     ImGui::End();
 }
 
-// ── About popup ─────────────────────────────────────────────────────
+// ── About window ─────────────────────────────────────────────────────
 
 void Gui::drawAboutPopup() {
     if (showAboutPopup_) {
-        ImGui::OpenPopup("About Stars in Space");
         showAboutPopup_ = false;
-    }
-    if (ImGui::BeginPopupModal("About Stars in Space",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::SetNextWindowSize(ImVec2(560,200), ImGuiCond_Once);
+        ImGui::Begin("About Stars in Space",&showAboutPopup_);
         ImGui::Text("Stars in Space v1.0");
         ImGui::Separator();
-        ImGui::TextWrapped("N-body gravity simulation with real-world SI units.");
-        ImGui::TextWrapped("Real-time OpenGL rendering, RK4 integration.");
-        ImGui::TextWrapped("GitHub: https://github.com/primercoder/stars-on-space");
+        ImGui::Text("N-body gravity simulation with real-world SI units.");
+        ImGui::Text("Real-time OpenGL rendering, RK4 integration.");
+        ImGui::TextUnformatted("GitHub: ");
+        ImGui::SameLine();
+        ImGui::TextUnformatted("https://github.com/primercoder/stars-on-space");
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Copy")) ImGui::SetClipboardText("https://github.com/primercoder/stars-on-space");
         ImGui::Separator();
-        if (ImGui::Button("Close",ImVec2(120,0))) ImGui::CloseCurrentPopup();
-        ImGui::EndPopup();
+        if (ImGui::Button("Close",ImVec2(120,0))) showAboutPopup_=false;
+        ImGui::End();
     }
 }
