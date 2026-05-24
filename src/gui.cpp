@@ -465,16 +465,6 @@ void Gui::drawStarInspector(Simulation& sim, Camera& cam) {
         static double addVelX = 0.0, addVelY = 0.0;
         static double addMass = Constants::EARTH_MASS;
         static double addRadius = Constants::EARTH_RADIUS;
-        static int    addLastFilledIdx = -1;
-
-        if (selectedStarIdx_ != addLastFilledIdx
-            && selectedStarIdx_ >= 0 && selectedStarIdx_ < (int)stars.size()) {
-            auto& sel = stars[selectedStarIdx_];
-            addPosX = sel.pos.x; addPosY = sel.pos.y;
-            addVelX = sel.vel.x; addVelY = sel.vel.y;
-            addMass = sel.mass; addRadius = sel.radius;
-            addLastFilledIdx = selectedStarIdx_;
-        }
 
         ImGui::TextUnformatted("Position (m):");
         ImGui::SetNextItemWidth(180); ImGui::InputDouble("X##addposx",&addPosX,0,0,"%.2e",ImGuiInputTextFlags_CharsScientific);
