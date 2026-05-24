@@ -14,10 +14,8 @@ static void sliderD(const char* label, double* v, double min, double max,
                      const char* fmt) {
     float w = ImGui::CalcItemWidth();
     ImGui::SetNextItemWidth(w * 0.62f);
-    float fv = static_cast<float>(*v);
-    ImGui::SliderFloat(("##sl" + std::string(label)).c_str(), &fv,
-                       static_cast<float>(min), static_cast<float>(max), fmt);
-    *v = static_cast<double>(fv);
+    ImGui::SliderScalar(("##sl" + std::string(label)).c_str(),
+                        ImGuiDataType_Double, v, &min, &max, fmt);
     ImGui::SameLine();
     ImGui::SetNextItemWidth(w * 0.36f);
     ImGui::InputDouble(("##in" + std::string(label)).c_str(), v, 0.0, 0.0, fmt,
