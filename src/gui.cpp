@@ -300,6 +300,8 @@ void Gui::drawSettings(Simulation& sim, Renderer& renderer, Camera& cam) {
         ImGui::SetItemTooltip("Frame rate cap.");
         sliderF("Sim Speed",&simSpeed_,0.0f,1e10f,"%.2e");
         ImGui::SetItemTooltip("Time multiplier. 1 = real-time, 86400 = 1 day/s.");
+        sliderF("Pan Speed",&panSpeed_,0.1f,10.0f,"%.1f");
+        ImGui::SetItemTooltip("Right-click drag camera speed multiplier.");
     }
 
     ImGui::Separator();
@@ -588,24 +590,20 @@ void Gui::drawHelp() {
     ImGui::End();
 }
 
-// ── About window ─────────────────────────────────────────────────────
+// ── About popup (simple dropdown) ────────────────────────────────────
 
 void Gui::drawAboutPopup() {
     if (showAboutPopup_) {
+        ImGui::OpenPopup("About##popup");
         showAboutPopup_ = false;
-        ImGui::SetNextWindowSize(ImVec2(560,200), ImGuiCond_Once);
-        ImGui::Begin("About Stars in Space",&showAboutPopup_);
+    }
+    if (ImGui::BeginPopup("About##popup")) {
         ImGui::Text("Stars in Space v1.0");
+        ImGui::Text("N-body gravity, RK4, real-world SI units.");
         ImGui::Separator();
-        ImGui::Text("N-body gravity simulation with real-world SI units.");
-        ImGui::Text("Real-time OpenGL rendering, RK4 integration.");
-        ImGui::TextUnformatted("GitHub: ");
-        ImGui::SameLine();
         ImGui::TextUnformatted("https://github.com/primercoder/stars-on-space");
         ImGui::SameLine();
         if (ImGui::SmallButton("Copy")) ImGui::SetClipboardText("https://github.com/primercoder/stars-on-space");
-        ImGui::Separator();
-        if (ImGui::Button("Close",ImVec2(120,0))) showAboutPopup_=false;
-        ImGui::End();
+        ImGui::EndPopup();
     }
 }
