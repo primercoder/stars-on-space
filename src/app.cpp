@@ -110,6 +110,10 @@ void App::run() {
             camera_.offset = glm::vec2(0.0f); camera_.zoom = 1.0f;
             gui_.clearClearTrails();
         }
+        if (gui_.wantsFullscreen()) {
+            gui_.clearFullscreen();
+            triggerFullscreen_ = true;
+        }
 
         // ── Deferred fullscreen toggle ──
         if (triggerFullscreen_) {

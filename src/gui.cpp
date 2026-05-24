@@ -17,6 +17,7 @@ static void sliderD(const char* label, double* v, double min, double max,
     float fv = static_cast<float>(*v);
     ImGui::SliderFloat(("##sl" + std::string(label)).c_str(), &fv,
                        static_cast<float>(min), static_cast<float>(max), fmt);
+    *v = static_cast<double>(fv);
     ImGui::SameLine();
     ImGui::SetNextItemWidth(w * 0.36f);
     ImGui::InputDouble(("##in" + std::string(label)).c_str(), v, 0.0, 0.0, fmt,
@@ -153,6 +154,7 @@ int Gui::draw(Simulation& sim, Camera& cam, Renderer& renderer,
     triggerScreenshot_ = false;
     triggerReset_ = false;
     triggerClearTrails_ = false;
+    triggerFullscreen_ = false;
     triggerCameraReset_ = false;
     requestDeleteIdx_ = -1;
 
@@ -226,7 +228,7 @@ void Gui::drawMenuBar(Simulation& sim) {
         ImGui::MenuItem("Grid Lines","G",&showGrid_);
         ImGui::MenuItem("Coordinate Labels","N",&showLabels_);
         ImGui::Separator();
-        ImGui::MenuItem("Fullscreen","F11");
+        if (ImGui::MenuItem("Fullscreen","F11")) triggerFullscreen_ = true;
         ImGui::EndMenu();
     }
 
@@ -298,7 +300,7 @@ void Gui::drawSettings(Simulation& sim, Renderer& renderer, Camera& cam) {
     if (ImGui::CollapsingHeader("Performance")) {
         sliderF("Target FPS",&targetFps_,24,480,"%.0f");
         ImGui::SetItemTooltip("Frame rate cap.");
-        sliderF("Sim Speed",&simSpeed_,0.0f,1e6f,"%.2e");
+        sliderF("Sim Speed",&simSpeed_,0.0f,1e8f,"%.2e");
         ImGui::SetItemTooltip("Time multiplier. 1 = real-time, 86400 = 1 day/s.");
     }
 
@@ -450,7 +452,7 @@ void Gui::drawGridLabels(const Camera& cam, float aspect, int fbW, int fbH) {
     // Throttle label density: want labels ~150 px apart
     float labelPx = step * cam.zoom * fbH * 0.5f;
     float labelStep = step;
-    if (labelPx < 150.0f) {
+    if (labelPx < 120.0f) {
         int mult = (int)(150.0f / labelPx) + 1;
         int p2 = 1; while (p2 < mult) p2 *= 2;
         labelStep *= (float)p2;
@@ -479,7 +481,7 @@ void Gui::drawGridLabels(const Camera& cam, float aspect, int fbW, int fbH) {
         worldToScreen(cam, aspect, fbW, fbH, x, fy, sx, sy);
         float ratio = x / scaleRef;
         snprintf(buf, sizeof(buf), "%.1f", ratio);
-        dl->AddText(ImVec2(sx-16, sy+20), col, buf);
+        dl->AddText(ImVec2(sx-16, sy-20), col, buf);
     }
     // Y labels (left edge)
     float y0 = std::floor(bottom / labelStep) * labelStep;
@@ -571,9 +573,10 @@ void Gui::drawHelp() {
 // ── About popup ─────────────────────────────────────────────────────
 
 void Gui::drawAboutPopup() {
-    if (!showAboutPopup_) return;
-    ImGui::OpenPopup("About Stars in Space");
-    showAboutPopup_ = false;
+    if (showAboutPopup_) {
+        ImGui::OpenPopup("About Stars in Space");
+        showAboutPopup_ = false;
+    }
     if (ImGui::BeginPopupModal("About Stars in Space",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::Text("Stars in Space v1.0");
         ImGui::Separator();

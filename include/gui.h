@@ -49,6 +49,9 @@ public:
     void clearClearTrails()       { triggerClearTrails_ = false; }
     void setClearTrails()         { triggerClearTrails_ = true; }
 
+    bool wantsFullscreen() const { return triggerFullscreen_; }
+    void clearFullscreen()       { triggerFullscreen_ = false; }
+
     bool  trackingEnabled() const { return trackingEnabled_; }
     int   trackedStarIdx() const { return trackedStarIdx_; }
     void  disableTracking() { trackingEnabled_ = false; trackedStarIdx_ = -1; }
@@ -74,6 +77,7 @@ private:
     bool triggerScreenshot_ = false;
     bool triggerReset_      = false;
     bool triggerClearTrails_ = false;
+    bool triggerFullscreen_  = false;
     bool triggerCameraReset_ = false;
 
     bool showStarInspector_ = false;
