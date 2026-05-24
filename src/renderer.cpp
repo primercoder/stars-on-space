@@ -106,9 +106,8 @@ void Renderer::drawTrails(const std::vector<Trail>& tv, float baseW,
         if (pts.size() < 2) continue;
         auto const& c = tv[i].color;
 
-        // Scale width by this star's radius relative to reference
+        // Scale width by this star's radius relative to reference (strict)
         float wScale = tv[i].starRadiusAU / REF_RADIUS_AU;
-        if (wScale < 0.1f) wScale = 0.1f;
 
         glBegin(GL_TRIANGLE_STRIP);
         for (size_t j = 0; j < pts.size(); ++j) {
@@ -145,18 +144,15 @@ void Renderer::drawTrails(const std::vector<Trail>& tv, float baseW,
 
 void Renderer::drawStarCircles(const StarVector& stars, const Camera& cam,
                                int fbH, float alpha, float sizeMult) {
+    (void)cam; (void)fbH;
     auto& cv = circleVerts();
     const int N = (int)cv.size();
 
-    // Minimum render radius in AU (≈ pointSize * 0.15 pixels scaled to world)
-    float minPx = Config::STAR_MIN_PIXEL_SCALE * 16.0f; // pixels
-    float minAU = 2.0f * minPx / (cam.zoom * static_cast<float>(fbH));
-
     for (auto& s : stars) {
-        // Physical radius in AU
+        // Strict physical radius in AU — no minimum pixel clamp
         float physAU = static_cast<float>(s.radius * Constants::DISPLAY_SCALE);
         if (physAU < FLT_MIN) physAU = REF_RADIUS_AU;
-        float renderAU = std::max(physAU, minAU) * sizeMult;
+        float renderAU = physAU * sizeMult;
 
         glm::vec2 pos = toDisplay(s.pos);
         CHECK_GL(glColor4f(s.color.x, s.color.y, s.color.z, alpha));

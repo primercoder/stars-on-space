@@ -226,8 +226,12 @@ void Gui::drawMenuBar(Simulation& sim) {
         ImGui::MenuItem("Grid Lines","G",&showGrid_);
         ImGui::MenuItem("Coordinate Labels","N",&showLabels_);
         ImGui::Separator();
-        ImGui::MenuItem("Settings",nullptr,&showSettings_);
         ImGui::MenuItem("Fullscreen","F11");
+        ImGui::EndMenu();
+    }
+
+    if (ImGui::BeginMenu("Settings")) {
+        ImGui::MenuItem("Open Settings",nullptr,&showSettings_);
         ImGui::EndMenu();
     }
 
@@ -258,8 +262,6 @@ void Gui::drawSettings(Simulation& sim, Renderer& renderer, Camera& cam) {
     if (ImGui::CollapsingHeader("Display", ImGuiTreeNodeFlags_DefaultOpen)) {
         ImGui::Checkbox("Grid Lines", &showGrid_);
         ImGui::Checkbox("Coordinate Labels", &showLabels_);
-        sliderF("Star Size",&pointSize_,2,64,"%.0f");
-        ImGui::SetItemTooltip("Base pixel size, scaled by mass^(1/3) and zoom.");
         sliderF("Trail Length",&trailLen_,0.05f,5,"%.2f");
         ImGui::SetItemTooltip("Seconds of trail visible.");
     }
@@ -370,14 +372,28 @@ void Gui::drawStarInspector(Simulation& sim, Camera& cam) {
                     s.mass, s.radius,
                     s.mass/(4.0/3.0*Constants::PI*s.radius*s.radius*s.radius));
 
-        if (ImGui::Button("Jump To",ImVec2(90,0))) cam.jumpTo(toDisplay(s.pos));
+        if (ImGui::Button("Jump To",ImVec2(90,0))) {
+            float physAU = static_cast<float>(s.radius * Constants::DISPLAY_SCALE);
+            if (physAU < 1e-12f) physAU = 0.005f;
+            float desiredZoom = 20.0f / (physAU * 720.0f); // ~10 px at 720p
+            if (desiredZoom < 1.0f) desiredZoom = 1.0f;
+            cam.offset = toDisplay(s.pos);
+            cam.zoom = desiredZoom;
+        }
         ImGui::SameLine();
         if (ImGui::Button(trackingEnabled_&&trackedStarIdx_==selectedStarIdx_
                           ?"Untrack":"Track",ImVec2(80,0))) {
             if (trackingEnabled_&&trackedStarIdx_==selectedStarIdx_)
                 { trackingEnabled_=false; trackedStarIdx_=-1; }
-            else
-                { trackingEnabled_=true; trackedStarIdx_=selectedStarIdx_; }
+            else {
+                trackingEnabled_=true; trackedStarIdx_=selectedStarIdx_;
+                // Auto-zoom to show star at ~10px
+                float physAU = static_cast<float>(s.radius * Constants::DISPLAY_SCALE);
+                if (physAU < 1e-12f) physAU = 0.005f;
+                float desiredZoom = 20.0f / (physAU * 720.0f);
+                if (desiredZoom < 1.0f) desiredZoom = 1.0f;
+                cam.zoom = desiredZoom;
+            }
         }
         ImGui::SameLine();
         if (ImGui::Button("Delete",ImVec2(70,0))) {
@@ -440,21 +456,36 @@ void Gui::drawGridLabels(const Camera& cam, float aspect, int fbW, int fbH) {
     ImU32 col = IM_COL32(120,140,230,200);
     char buf[48];
 
-    // X labels (bottom edge, offset up inside viewport)
+    // Compute scale bar reference length (same as drawScaleBar)
+    double worldSpan = 200.0 * 2.0 / (cam.zoom * (double)fbH);
+    double nice = worldSpan;
+    double sc = std::pow(10.0, std::floor(std::log10(nice)));
+    nice = std::floor(nice / sc) * sc;
+    if (nice < sc * 0.1) nice = sc * 0.1;
+    if (nice > worldSpan) nice /= 10.0;
+    if (nice <= 0.0) nice = worldSpan * 0.5;
+    float scaleRef = (float)nice; // reference unit: coordinate = position / scaleRef
+
+    // X labels (bottom edge)
     float x0 = std::floor(left / labelStep) * labelStep;
     for (float x = x0; x <= right; x += labelStep) {
         if (std::fabs(x) < labelStep * 0.01f) continue;
+        float fy = bottom;
         float sx, sy;
-        worldToScreen(cam, aspect, fbW, fbH, x, bottom, sx, sy);
-        dl->AddText(ImVec2(sx-20, sy+20), col, buf); // +20 to stay inside viewport
+        worldToScreen(cam, aspect, fbW, fbH, x, fy, sx, sy);
+        float ratio = x / scaleRef;
+        snprintf(buf, sizeof(buf), "%.1f", ratio);
+        dl->AddText(ImVec2(sx-16, sy+20), col, buf);
     }
-    // Y labels (left edge, offset right inside viewport)
+    // Y labels (left edge)
     float y0 = std::floor(bottom / labelStep) * labelStep;
     for (float y = y0; y <= top; y += labelStep) {
         if (std::fabs(y) < labelStep * 0.01f) continue;
+        float fx = left;
         float sx, sy;
-        worldToScreen(cam, aspect, fbW, fbH, left, y, sx, sy);
-        fmtDouble(buf, sizeof(buf), (double)y);
+        worldToScreen(cam, aspect, fbW, fbH, fx, y, sx, sy);
+        float ratio = y / scaleRef;
+        snprintf(buf, sizeof(buf), "%.1f", ratio);
         dl->AddText(ImVec2(sx+24, sy-8), col, buf);
     }
 }

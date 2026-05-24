@@ -120,11 +120,10 @@ void App::run() {
                 glfwGetWindowSize(window_, &winW_, &winH_);
                 GLFWmonitor* mon = glfwGetPrimaryMonitor();
                 const GLFWvidmode* m = glfwGetVideoMode(mon);
-                glfwSetWindowMonitor(window_, mon, 0, 0, m->width, m->height, m->refreshRate);
+                glfwSetWindowMonitor(window_, mon, 0, 0, m->width, m->height, GLFW_DONT_CARE);
             } else {
                 glfwSetWindowMonitor(window_, nullptr, winX_, winY_, winW_, winH_, 0);
             }
-            glViewport(0, 0, winW_, winH_);
         }
         clearGLErrors();
 
