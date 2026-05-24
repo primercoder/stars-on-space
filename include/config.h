@@ -65,4 +65,9 @@ namespace Config {
     inline constexpr float  DEFAULT_TARGET_FPS = 144.0f;
     inline constexpr float  MIN_TARGET_FPS     = 24.0f;
     inline constexpr float  MAX_TARGET_FPS     = 480.0f;
+
+    // Safety caps
+    inline constexpr size_t MAX_STARS          = 20000;
+    inline constexpr size_t MAX_TOTAL_POINTS   = 200000;
+    inline constexpr size_t MAX_TRAIL_OBJECTS  = 50000;
 }

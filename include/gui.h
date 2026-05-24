@@ -93,7 +93,7 @@ private:
 
     int  selBgPreset_ = 0;
 
-    void drawMenuBar(Simulation& sim);
+    void drawMenuBar(Simulation& sim, TrailManager& trails);
     void drawStarInspector(Simulation& sim, Camera& cam);
     void drawHelp();
     void drawAboutPopup();

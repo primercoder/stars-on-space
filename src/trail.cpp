@@ -59,26 +59,7 @@ void TrailManager::sample(const Simulation& sim, float maxAge, float dt) {
 
     ageAndTrim(orphans_, maxAge, dt);
 
-    // ── memory cap: if total points across all trails exceeds 200k, trim aggressively ──
-    size_t totalPts = 0;
-    for (auto& t : trails_) totalPts += t.points.size();
-    for (auto& t : orphans_) totalPts += t.points.size();
-    constexpr size_t MAX_TOTAL_POINTS = 200000;
-    if (totalPts > MAX_TOTAL_POINTS) {
-        float ratio = static_cast<float>(MAX_TOTAL_POINTS) / static_cast<float>(totalPts);
-        for (auto& t : trails_) {
-            size_t keep = static_cast<size_t>(t.points.size() * ratio);
-            if (keep < 2) keep = 2;
-            if (t.points.size() > keep)
-                t.points.erase(t.points.begin(), t.points.end() - keep);
-        }
-        for (auto& t : orphans_) {
-            size_t keep = static_cast<size_t>(t.points.size() * ratio);
-            if (keep < 2) keep = 2;
-            if (t.points.size() > keep)
-                t.points.erase(t.points.begin(), t.points.end() - keep);
-        }
-    }
+    applyMemoryCap();
 }
 
 void TrailManager::ageAndTrim(std::vector<Trail>& tv, float maxAge, float dt) {
@@ -97,4 +78,66 @@ void TrailManager::ageAndTrim(std::vector<Trail>& tv, float maxAge, float dt) {
         else
             ++it;
     }
+}
+
+void TrailManager::applyMemoryCap() {
+    size_t totalPts = 0;
+    for (auto& t : trails_) totalPts += t.points.size();
+    for (auto& t : orphans_) totalPts += t.points.size();
+
+    if (totalPts <= Config::MAX_TOTAL_POINTS) return;
+
+    float ratio = static_cast<float>(Config::MAX_TOTAL_POINTS) / static_cast<float>(totalPts);
+
+    auto trimPoints = [ratio](std::vector<Trail>& tv) {
+        for (auto& t : tv) {
+            if (t.points.size() <= 2) continue;
+            size_t keep = static_cast<size_t>(t.points.size() * ratio);
+            if (keep < 2) keep = 2;
+            if (t.points.size() > keep)
+                t.points.erase(t.points.begin(), t.points.end() - keep);
+        }
+    };
+
+    trimPoints(trails_);
+    trimPoints(orphans_);
+
+    size_t newTotal = 0;
+    for (auto& t : trails_) newTotal += t.points.size();
+    for (auto& t : orphans_) newTotal += t.points.size();
+
+    if (newTotal <= Config::MAX_TOTAL_POINTS) return;
+
+    size_t totalObjs = trails_.size() + orphans_.size();
+    if (totalObjs <= 1) return;
+
+    size_t budget = Config::MAX_TOTAL_POINTS;
+    size_t minPerObj = (budget / totalObjs < 2) ? (budget / totalObjs) : 2lu;
+    if (minPerObj < 1) minPerObj = 1;
+
+    auto cullTrails = [minPerObj, budget, totalObjs](std::vector<Trail>& tv, size_t& used) {
+        for (auto it = tv.begin(); it != tv.end(); ) {
+            if (used + it->points.size() <= budget) {
+                used += it->points.size();
+                ++it;
+                continue;
+            }
+            size_t remaining = tv.end() - it;
+            size_t share = (remaining > 0 && budget > used) ? (budget - used) / remaining : 0;
+            if (share < 1) share = 1;
+            if (it->points.size() > share) {
+                it->points.erase(it->points.begin(), it->points.end() - share);
+            }
+            if (it->points.empty()) {
+                it = tv.erase(it);
+            } else {
+                used += it->points.size();
+                ++it;
+            }
+        }
+    };
+
+    size_t used = 0;
+    cullTrails(trails_, used);
+    cullTrails(orphans_, used);
 }

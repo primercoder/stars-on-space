@@ -148,7 +148,7 @@ bool Gui::wantsKeyboard() const { return ImGui::GetIO().WantCaptureKeyboard; }
 // ── draw() ───────────────────────────────────────────────────────────
 
 int Gui::draw(Simulation& sim, Camera& cam, Renderer& renderer,
-               TrailManager&, float aspect) {
+               TrailManager& trails, float aspect) {
     triggerScreenshot_ = false;
     triggerReset_ = false;
     triggerClearTrails_ = false;
@@ -156,7 +156,7 @@ int Gui::draw(Simulation& sim, Camera& cam, Renderer& renderer,
     triggerCameraReset_ = false;
     requestDeleteIdx_ = -1;
 
-    drawMenuBar(sim);
+    drawMenuBar(sim, trails);
 
     if (showStarInspector_) drawStarInspector(sim, cam);
 
@@ -191,7 +191,7 @@ int Gui::draw(Simulation& sim, Camera& cam, Renderer& renderer,
 
 // ── Menu bar ─────────────────────────────────────────────────────────
 
-void Gui::drawMenuBar(Simulation& sim) {
+void Gui::drawMenuBar(Simulation& sim, TrailManager& trails) {
     if (!ImGui::BeginMainMenuBar()) return;
 
     if (ImGui::BeginMenu("File")) {
@@ -207,15 +207,15 @@ void Gui::drawMenuBar(Simulation& sim) {
 
     if (ImGui::BeginMenu("Presets")) {
         if (ImGui::MenuItem("Binary Star")) {
-            sim.presetBinary(); setClearTrails();
+            sim.presetBinary(&trails);
             showStarInspector_=false; trackingEnabled_=false;
         }
         if (ImGui::MenuItem("Solar System")) {
-            sim.presetSolarSystem(); setClearTrails();
+            sim.presetSolarSystem(&trails);
             showStarInspector_=false; trackingEnabled_=false;
         }
         if (ImGui::MenuItem("Ring (20)")) {
-            sim.presetRing(20); setClearTrails();
+            sim.presetRing(20, &trails);
             showStarInspector_=false; trackingEnabled_=false;
         }
         ImGui::EndMenu();

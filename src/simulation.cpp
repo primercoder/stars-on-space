@@ -54,8 +54,9 @@ double Simulation::energy() const {
     return movE + potE;
 }
 
-void Simulation::addStar(const glm::dvec2& pos, const glm::dvec2& vel,
+bool Simulation::addStar(const glm::dvec2& pos, const glm::dvec2& vel,
                           double mass, double radius) {
+    if (stars_.size() >= Config::MAX_STARS) return false;
     Star s;
     s.pos = pos;
     s.vel = vel;
@@ -65,12 +66,14 @@ void Simulation::addStar(const glm::dvec2& pos, const glm::dvec2& vel,
     s.id = nextId_++;
     stars_.push_back(s);
     ++totalEver_;
+    return true;
 }
 
 // --- Presets ---
 
-void Simulation::presetBinary() {
+void Simulation::presetBinary(TrailManager* trails) {
     reset();
+    if (trails) trails->reset();
     auto seed = std::random_device{}();
     rng_ = std::mt19937(seed);
 
@@ -105,8 +108,9 @@ void Simulation::presetBinary() {
     totalEver_ += 2;
 }
 
-void Simulation::presetSolarSystem() {
+void Simulation::presetSolarSystem(TrailManager* trails) {
     reset();
+    if (trails) trails->reset();
     auto seed = std::random_device{}();
     rng_ = std::mt19937(seed);
 
@@ -156,8 +160,9 @@ void Simulation::presetSolarSystem() {
     totalEver_ = stars_.size();
 }
 
-void Simulation::presetRing(size_t count) {
+void Simulation::presetRing(size_t count, TrailManager* trails) {
     reset();
+    if (trails) trails->reset();
     auto seed = std::random_device{}();
     rng_ = std::mt19937(seed);
     std::uniform_real_distribution<double> angleDist(0.0, 2.0 * Constants::PI);
@@ -230,26 +235,26 @@ void Simulation::integrateInplace(StarVector& base, const StarVector& k, double 
 }
 
 void Simulation::substepRK4(double dt) {
-    StarVector k1, k2, k3, k4, tmp;
-    derivative(stars_, k1);
-    integrateTo(tmp, stars_, k1, dt / 2.0);
-    derivative(tmp, k2);
-    integrateTo(tmp, stars_, k2, dt / 2.0);
-    derivative(tmp, k3);
-    integrateTo(tmp, stars_, k3, dt);
-    derivative(tmp, k4);
-
     size_t n = stars_.size();
-    StarVector k(n);
+    if (n == 0) return;
+
+    derivative(stars_, rkK1_);
+    integrateTo(rkTmp_, stars_, rkK1_, dt / 2.0);
+    derivative(rkTmp_, rkK2_);
+    integrateTo(rkTmp_, stars_, rkK2_, dt / 2.0);
+    derivative(rkTmp_, rkK3_);
+    integrateTo(rkTmp_, stars_, rkK3_, dt);
+    derivative(rkTmp_, rkK4_);
+
+    rkWeight_.resize(n);
     for (size_t i = 0; i < n; ++i) {
-        k[i].pos  = (k1[i].pos + k2[i].pos * 2.0 + k3[i].pos * 2.0 + k4[i].pos) * (1.0 / 6.0);
-        k[i].vel  = (k1[i].vel + k2[i].vel * 2.0 + k3[i].vel * 2.0 + k4[i].vel) * (1.0 / 6.0);
-        k[i].mass = stars_[i].mass;
-        k[i].radius = stars_[i].radius;
-        k[i].color = stars_[i].color;
+        rkWeight_[i].pos  = (rkK1_[i].pos + rkK2_[i].pos * 2.0 + rkK3_[i].pos * 2.0 + rkK4_[i].pos) * (1.0 / 6.0);
+        rkWeight_[i].vel  = (rkK1_[i].vel + rkK2_[i].vel * 2.0 + rkK3_[i].vel * 2.0 + rkK4_[i].vel) * (1.0 / 6.0);
+        rkWeight_[i].mass = stars_[i].mass;
+        rkWeight_[i].radius = stars_[i].radius;
+        rkWeight_[i].color = stars_[i].color;
     }
-    integrateInplace(stars_, k, dt);
-    // Safety: clamp any NaN positions/velocities to zero
+    integrateInplace(stars_, rkWeight_, dt);
     for (auto& s : stars_) {
         if (!std::isfinite(s.pos.x) || !std::isfinite(s.pos.y)) s.pos = glm::dvec2(0.0);
         if (!std::isfinite(s.vel.x) || !std::isfinite(s.vel.y)) s.vel = glm::dvec2(0.0);

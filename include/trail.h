@@ -23,4 +23,5 @@ private:
     std::vector<Trail> orphans_;
 
     void ageAndTrim(std::vector<Trail>& tv, float maxAge, float dt);
+    void applyMemoryCap();
 };

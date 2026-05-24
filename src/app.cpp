@@ -243,8 +243,11 @@ void App::onMouseButton(int button, int action) {
         glm::vec2 dragAU = worldPos - dragStart_;
         glm::dvec2 spawnVel(glm::dvec2(dragAU) * gui_.mouseSpeedFactor());
         // dragAU in AU, times m/s per AU → m/s
-        simulation_.addStar(spawnPos, spawnVel,
-                            gui_.spawnMass(), gui_.spawnRadius());
+        if (!simulation_.addStar(spawnPos, spawnVel,
+                                 gui_.spawnMass(), gui_.spawnRadius())) {
+            fprintf(stderr, "Star limit (%zu) reached — cannot spawn more stars\n",
+                    Config::MAX_STARS);
+        }
     } else if (button == GLFW_MOUSE_BUTTON_RIGHT && action == GLFW_PRESS) {
         rightDragging_ = true;
         glfwGetCursorPos(window_, &panPrevX_, &panPrevY_);

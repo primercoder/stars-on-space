@@ -13,15 +13,16 @@ public:
     void reset();
     void advance(double dt, TrailManager* trails = nullptr);
     void handleCollisions(TrailManager& trails);
-    void addStar(const glm::dvec2& pos, const glm::dvec2& vel,
+    bool addStar(const glm::dvec2& pos, const glm::dvec2& vel,
                  double mass, double radius);
     void removeStar(size_t index);
     double energy() const;
+    bool full() const { return stars_.size() >= Config::MAX_STARS; }
 
     // Presets
-    void presetBinary();
-    void presetSolarSystem();
-    void presetRing(size_t count);
+    void presetBinary(TrailManager* trails = nullptr);
+    void presetSolarSystem(TrailManager* trails = nullptr);
+    void presetRing(size_t count, TrailManager* trails = nullptr);
 
     StarVector&       stars()       { return stars_; }
     const StarVector& stars() const { return stars_; }
@@ -40,6 +41,10 @@ private:
     double spawnMass_   = Config::SPAWN_MASS;
     double spawnRadius_ = Config::SPAWN_RADIUS;
     std::mt19937 rng_;
+
+    // RK4 temporary vector pool (reused across substeps to avoid
+    // repeated heap allocations that cause fragmentation)
+    StarVector rkK1_, rkK2_, rkK3_, rkK4_, rkTmp_, rkWeight_;
 
     glm::vec3 generateLightColor();
     glm::vec3 distinctColorFrom(const StarVector& existing);
