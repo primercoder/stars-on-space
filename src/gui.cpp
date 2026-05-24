@@ -271,9 +271,9 @@ void Gui::drawSettings(Simulation& sim, Renderer& renderer, Camera& cam) {
     // Spawn Defaults
     if (ImGui::CollapsingHeader("Spawn Defaults")) {
         ImGui::TextUnformatted("Properties for stars created by left-click drag:");
-        sliderD("Mass (kg)",&spawnMass_, 1e20, 1e31, "%.2e");
+        sliderD("Mass (kg)",&spawnMass_, 1e20, 1e40, "%.2e");
         ImGui::SetItemTooltip("Mass in kg. Default = Earth mass (5.97e24).");
-        sliderD("Radius (m)",&spawnRadius_, 1e5, 1e9, "%.2e");
+        sliderD("Radius (m)",&spawnRadius_, 1e5, 1e16, "%.2e");
         ImGui::SetItemTooltip("Radius in m. Default = Earth radius (6.37e6).");
         sliderD("Drag Speed (m/s per AU)",&mouseSpeedFactor_, 0.0, 1e7, "%.1e");
         ImGui::SetItemTooltip("Velocity imparted per AU of drag distance.\n"
@@ -300,7 +300,7 @@ void Gui::drawSettings(Simulation& sim, Renderer& renderer, Camera& cam) {
     if (ImGui::CollapsingHeader("Performance")) {
         sliderF("Target FPS",&targetFps_,24,480,"%.0f");
         ImGui::SetItemTooltip("Frame rate cap.");
-        sliderF("Sim Speed",&simSpeed_,0.0f,1e8f,"%.2e");
+        sliderF("Sim Speed",&simSpeed_,0.0f,1e10f,"%.2e");
         ImGui::SetItemTooltip("Time multiplier. 1 = real-time, 86400 = 1 day/s.");
     }
 
@@ -371,13 +371,38 @@ void Gui::drawStarInspector(Simulation& sim, Camera& cam) {
         ImGui::Separator();
         ImGui::Text("Star #%d (ID %d)  RGB (%.2f,%.2f,%.2f)",
                     selectedStarIdx_,s.id,s.color.r,s.color.g,s.color.b);
-        ImGui::Text("Pos (AU): (%.4e, %.4e)  Vel (km/s): (%.4e, %.4e)  |V|: %.4e km/s",
-                    s.pos.x/Constants::AU, s.pos.y/Constants::AU,
-                    s.vel.x/1000.0, s.vel.y/1000.0, spd/1000.0);
-        ImGui::Text("Mass: %.3e kg  Radius: %.3e m  Density: %.1f kg/m^3",
-                    s.mass, s.radius,
-                    s.mass/(4.0/3.0*Constants::PI*s.radius*s.radius*s.radius));
 
+        // Editable properties
+        static int lastPropSel = -1;
+        static double editPosX = 0, editPosY = 0;
+        static double editVelX = 0, editVelY = 0;
+        static double editMass = 0, editRad = 0;
+        if (selectedStarIdx_ != lastPropSel) {
+            editPosX = s.pos.x; editPosY = s.pos.y;
+            editVelX = s.vel.x; editVelY = s.vel.y;
+            editMass = s.mass; editRad = s.radius;
+            lastPropSel = selectedStarIdx_;
+        }
+        ImGui::Text("Position (m):");
+        ImGui::SetNextItemWidth(180); ImGui::InputDouble("X##posx",&editPosX,0,0,"%.2e",ImGuiInputTextFlags_CharsScientific);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(180); ImGui::InputDouble("Y##posy",&editPosY,0,0,"%.2e",ImGuiInputTextFlags_CharsScientific);
+        ImGui::Text("Velocity (m/s):");
+        ImGui::SetNextItemWidth(180); ImGui::InputDouble("Vx##velx",&editVelX,0,0,"%.2e",ImGuiInputTextFlags_CharsScientific);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(180); ImGui::InputDouble("Vy##vely",&editVelY,0,0,"%.2e",ImGuiInputTextFlags_CharsScientific);
+        ImGui::Text("Mass & Radius:");
+        ImGui::SetNextItemWidth(180); ImGui::InputDouble("Mass (kg)",&editMass,0,0,"%.2e",ImGuiInputTextFlags_CharsScientific);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(180); ImGui::InputDouble("Radius (m)",&editRad,0,0,"%.2e",ImGuiInputTextFlags_CharsScientific);
+        if (ImGui::Button("Apply",ImVec2(80,0))) {
+            s.pos.x = editPosX; s.pos.y = editPosY;
+            s.vel.x = editVelX; s.vel.y = editVelY;
+            s.mass = std::max(editMass, 1.0);
+            s.radius = std::max(editRad, 1.0);
+        }
+
+        ImGui::Separator();
         if (ImGui::Button("Jump To",ImVec2(90,0))) {
             float physAU = static_cast<float>(s.radius * Constants::DISPLAY_SCALE);
             if (physAU < 1e-12f) physAU = 0.005f;
@@ -407,26 +432,6 @@ void Gui::drawStarInspector(Simulation& sim, Camera& cam) {
             selectedStarIdx_ = -1;
             trackingEnabled_=false; trackedStarIdx_=-1;
         }
-        ImGui::SameLine();
-        ImGui::SetNextItemWidth(90);
-        static int lastSel = -1;
-        static double newMass = Constants::EARTH_MASS;
-        if (selectedStarIdx_ != lastSel) { newMass = s.mass; lastSel = selectedStarIdx_; }
-        ImGui::InputDouble("Mass kg",&newMass,0,0,"%.2e",
-                           ImGuiInputTextFlags_EnterReturnsTrue|ImGuiInputTextFlags_CharsScientific);
-        ImGui::SameLine();
-        if (ImGui::Button("Set",ImVec2(50,0)))
-            s.mass = std::max(newMass, 1.0);
-
-        ImGui::SameLine();
-        static double newRad = Constants::EARTH_RADIUS;
-        static int lastSelR = -1;
-        if (selectedStarIdx_ != lastSelR) { newRad = s.radius; lastSelR = selectedStarIdx_; }
-        ImGui::InputDouble("Radius m",&newRad,0,0,"%.2e",
-                          ImGuiInputTextFlags_EnterReturnsTrue|ImGuiInputTextFlags_CharsScientific);
-        ImGui::SameLine();
-        if (ImGui::Button("Set R",ImVec2(50,0)))
-            s.radius = std::max(newRad, 1.0);
     } else if (!stars.empty()) {
         ImGui::Separator();
         ImGui::TextDisabled("Select a star in the table");

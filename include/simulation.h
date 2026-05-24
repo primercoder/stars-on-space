@@ -11,7 +11,7 @@ public:
 
     void init();
     void reset();
-    void advance(double dt);
+    void advance(double dt, TrailManager* trails = nullptr);
     void handleCollisions(TrailManager& trails);
     void addStar(const glm::dvec2& pos, const glm::dvec2& vel,
                  double mass, double radius);

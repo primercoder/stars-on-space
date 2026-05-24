@@ -256,11 +256,12 @@ void Simulation::substepRK4(double dt) {
     }
 }
 
-void Simulation::advance(double dt) {
+void Simulation::advance(double dt, TrailManager* trails) {
     constexpr size_t n = Config::INTEGRATOR_SUBSTEPS;
     const double subdt = dt / static_cast<double>(n);
     for (size_t i = 0; i < n; ++i) {
         substepRK4(subdt);
+        if (trails && stars_.size() > 1) handleCollisions(*trails);
     }
 }
 

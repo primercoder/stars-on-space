@@ -137,8 +137,7 @@ void App::run() {
             float speed = gui_.simSpeed();
             double effectiveDt = static_cast<double>(dt) * static_cast<double>(speed);
             if (effectiveDt > 0.0) {
-                simulation_.advance(effectiveDt);
-                simulation_.handleCollisions(trails_);
+                simulation_.advance(effectiveDt, &trails_);
             }
         }
 
