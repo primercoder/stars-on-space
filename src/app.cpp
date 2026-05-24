@@ -237,7 +237,9 @@ void App::onMouseButton(int button, int action) {
         leftDragging_ = false;
         // Spawn in simulation (SI) coordinates — convert from display
         glm::dvec2 spawnPos = toSimD(dragStart_);
-        glm::dvec2 spawnVel = toSimD(worldPos - dragStart_) * Config::MOUSE_SPEED_FACTOR;
+        glm::vec2 dragAU = worldPos - dragStart_;
+        glm::dvec2 spawnVel(glm::dvec2(dragAU) * gui_.mouseSpeedFactor());
+        // dragAU in AU, times m/s per AU → m/s
         simulation_.addStar(spawnPos, spawnVel,
                             gui_.spawnMass(), gui_.spawnRadius());
     } else if (button == GLFW_MOUSE_BUTTON_RIGHT && action == GLFW_PRESS) {

@@ -148,10 +148,10 @@ void Renderer::drawStarCircles(const StarVector& stars, const Camera& cam,
     const int N = (int)cv.size();
 
     for (auto& s : stars) {
-        // Strict physical radius in AU — no minimum pixel clamp
         float physAU = static_cast<float>(s.radius * Constants::DISPLAY_SCALE);
         if (physAU < FLT_MIN) physAU = REF_RADIUS_AU;
         float renderAU = physAU * sizeMult;
+        if (!std::isfinite(renderAU) || renderAU <= 0.0f) continue;
 
         glm::vec2 pos = toDisplay(s.pos);
         CHECK_GL(glColor4f(s.color.x, s.color.y, s.color.z, alpha));

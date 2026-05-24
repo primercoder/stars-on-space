@@ -273,6 +273,10 @@ void Gui::drawSettings(Simulation& sim, Renderer& renderer, Camera& cam) {
         ImGui::SetItemTooltip("Mass in kg. Default = Earth mass (5.97e24).");
         sliderD("Radius (m)",&spawnRadius_, 1e5, 1e9, "%.2e");
         ImGui::SetItemTooltip("Radius in m. Default = Earth radius (6.37e6).");
+        sliderD("Drag Speed (m/s per AU)",&mouseSpeedFactor_, 0.0, 1e7, "%.1e");
+        ImGui::SetItemTooltip("Velocity imparted per AU of drag distance.\n"
+                              "30,000 m/s/AU = Earth orbital speed.\n"
+                              "Drag 1 screen-width at zoom=1 → ~2 AU.");
         if (ImGui::SmallButton("Restore Earth defaults")) {
             spawnMass_ = Constants::EARTH_MASS;
             spawnRadius_ = Constants::EARTH_RADIUS;

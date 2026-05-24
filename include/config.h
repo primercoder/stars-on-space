@@ -33,7 +33,6 @@ namespace Config {
     inline constexpr double G_DEFAULT         = Constants::G_SI;
     inline constexpr double SPAWN_MASS        = Constants::SPAWN_MASS_DEFAULT;
     inline constexpr double SPAWN_RADIUS      = Constants::SPAWN_RADIUS_DEFAULT;
-    inline constexpr double MOUSE_SPEED_FACTOR = 2.0;
     inline constexpr size_t INTEGRATOR_SUBSTEPS = 100;
     inline constexpr double MIN_RADIUS        = 1.0;       // m softening
 

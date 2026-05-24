@@ -26,10 +26,11 @@ public:
     float pointSize() const { return pointSize_; }
     float trailLen()  const { return trailLen_; }
     bool  paused()    const { return paused_; }
-    float panSpeed()  const { return panSpeed_; }
-    float targetFps() const { return targetFps_; }
+    float panSpeed()     const { return panSpeed_; }
+    float targetFps()    const { return targetFps_; }
     double spawnMass()   const { return spawnMass_; }
     double spawnRadius() const { return spawnRadius_; }
+    double mouseSpeedFactor() const { return mouseSpeedFactor_; }
 
     void togglePause() { paused_ = !paused_; }
     void toggleGrid()  { showGrid_ = !showGrid_; }
@@ -68,6 +69,7 @@ private:
     float targetFps_    = Config::DEFAULT_TARGET_FPS;
     double spawnMass_   = Config::SPAWN_MASS;
     double spawnRadius_ = Config::SPAWN_RADIUS;
+    double mouseSpeedFactor_ = 30000.0; // m/s per AU of drag distance
 
     bool triggerScreenshot_ = false;
     bool triggerReset_      = false;
