@@ -24,6 +24,7 @@ struct TrailPoint {
 struct Trail {
     std::vector<TrailPoint> points;
     glm::vec3 color;
+    float starRadiusAU = 0.0f; // physical radius in AU, for trail width scaling
 };
 
 // Convert between simulation (meters) and display (AU) coordinates

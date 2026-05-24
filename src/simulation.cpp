@@ -75,7 +75,7 @@ void Simulation::presetBinary() {
     rng_ = std::mt19937(seed);
 
     // Two solar-mass stars separated by 0.05 AU
-    double dist = 0.05 * Constants::AU;
+    double dist = 0.3 * Constants::AU;
     double mass = Constants::SOLAR_MASS;
 
     // Circular orbit around common COM
@@ -203,6 +203,9 @@ void Simulation::derivative(const StarVector& src, StarVector& dst) const {
             acc += G_ * src[j].mass * r12 * invR3;
         }
         dst[i].vel = acc;
+        // NaN/Inf guard: if acceleration is insane, zero it
+        if (!std::isfinite(dst[i].vel.x) || !std::isfinite(dst[i].vel.y))
+            dst[i].vel = glm::dvec2(0.0);
     }
 }
 
@@ -246,6 +249,11 @@ void Simulation::substepRK4(double dt) {
         k[i].color = stars_[i].color;
     }
     integrateInplace(stars_, k, dt);
+    // Safety: clamp any NaN positions/velocities to zero
+    for (auto& s : stars_) {
+        if (!std::isfinite(s.pos.x) || !std::isfinite(s.pos.y)) s.pos = glm::dvec2(0.0);
+        if (!std::isfinite(s.vel.x) || !std::isfinite(s.vel.y)) s.vel = glm::dvec2(0.0);
+    }
 }
 
 void Simulation::advance(double dt) {

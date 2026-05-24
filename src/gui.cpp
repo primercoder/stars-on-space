@@ -205,13 +205,6 @@ void Gui::drawMenuBar(Simulation& sim) {
         ImGui::EndMenu();
     }
 
-    if (ImGui::BeginMenu("Simulation")) {
-        if (ImGui::MenuItem("Settings")) showSettings_ = true;
-        if (ImGui::MenuItem("Pause/Resume","Space")) paused_ = !paused_;
-        if (ImGui::MenuItem("Reset","R")) triggerReset_ = true;
-        ImGui::EndMenu();
-    }
-
     if (ImGui::BeginMenu("Presets")) {
         if (ImGui::MenuItem("Binary Star")) {
             sim.presetBinary(); setClearTrails();
@@ -447,23 +440,22 @@ void Gui::drawGridLabels(const Camera& cam, float aspect, int fbW, int fbH) {
     ImU32 col = IM_COL32(120,140,230,200);
     char buf[48];
 
-    // X labels (bottom edge)
+    // X labels (bottom edge, offset up inside viewport)
     float x0 = std::floor(left / labelStep) * labelStep;
     for (float x = x0; x <= right; x += labelStep) {
         if (std::fabs(x) < labelStep * 0.01f) continue;
         float sx, sy;
         worldToScreen(cam, aspect, fbW, fbH, x, bottom, sx, sy);
-        fmtDouble(buf, sizeof(buf), (double)x);
-        dl->AddText(ImVec2(sx-20, sy+2), col, buf);
+        dl->AddText(ImVec2(sx-20, sy+20), col, buf); // +20 to stay inside viewport
     }
-    // Y labels (left edge)
+    // Y labels (left edge, offset right inside viewport)
     float y0 = std::floor(bottom / labelStep) * labelStep;
     for (float y = y0; y <= top; y += labelStep) {
         if (std::fabs(y) < labelStep * 0.01f) continue;
         float sx, sy;
         worldToScreen(cam, aspect, fbW, fbH, left, y, sx, sy);
         fmtDouble(buf, sizeof(buf), (double)y);
-        dl->AddText(ImVec2(sx+2, sy-8), col, buf);
+        dl->AddText(ImVec2(sx+24, sy-8), col, buf);
     }
 }
 

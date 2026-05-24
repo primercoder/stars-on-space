@@ -35,6 +35,7 @@ private:
     bool leftDragging_ = false, rightDragging_ = false;
     glm::vec2 dragStart_;
     double panPrevX_, panPrevY_;
+    bool triggerFullscreen_ = false;
 
     double lastTime_ = 0.0;
 

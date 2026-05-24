@@ -110,6 +110,22 @@ void App::run() {
             camera_.offset = glm::vec2(0.0f); camera_.zoom = 1.0f;
             gui_.clearClearTrails();
         }
+
+        // ── Deferred fullscreen toggle ──
+        if (triggerFullscreen_) {
+            triggerFullscreen_ = false;
+            fullscreen_ = !fullscreen_;
+            if (fullscreen_) {
+                glfwGetWindowPos(window_, &winX_, &winY_);
+                glfwGetWindowSize(window_, &winW_, &winH_);
+                GLFWmonitor* mon = glfwGetPrimaryMonitor();
+                const GLFWvidmode* m = glfwGetVideoMode(mon);
+                glfwSetWindowMonitor(window_, mon, 0, 0, m->width, m->height, m->refreshRate);
+            } else {
+                glfwSetWindowMonitor(window_, nullptr, winX_, winY_, winW_, winH_, 0);
+            }
+            glViewport(0, 0, winW_, winH_);
+        }
         clearGLErrors();
 
         // ── Physics ──
@@ -189,18 +205,7 @@ void App::onKey(int key, int action) {
         case GLFW_KEY_N: gui_.toggleLabels(); break;
         case GLFW_KEY_U: gui_.disableTracking(); break;
         case GLFW_KEY_I: gui_.toggleStarInspector(); break;
-        case GLFW_KEY_F11:
-            fullscreen_ = !fullscreen_;
-            if (fullscreen_) {
-                glfwGetWindowPos(window_, &winX_, &winY_);
-                glfwGetWindowSize(window_, &winW_, &winH_);
-                GLFWmonitor* mon = glfwGetPrimaryMonitor();
-                const GLFWvidmode* m = glfwGetVideoMode(mon);
-                glfwSetWindowMonitor(window_, mon, 0, 0, m->width, m->height, m->refreshRate);
-            } else {
-                glfwSetWindowMonitor(window_, nullptr, winX_, winY_, winW_, winH_, 0);
-            }
-            break;
+        case GLFW_KEY_F11: triggerFullscreen_ = true; break;
         case GLFW_KEY_F2: saveScreenshot(); break;
     }
 }

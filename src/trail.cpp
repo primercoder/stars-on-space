@@ -22,6 +22,8 @@ void TrailManager::sample(const Simulation& sim, float maxAge, float dt) {
     for (size_t i = 0; i < n && i < trails_.size(); ++i) {
         auto& trail = trails_[i];
         trail.color = sim.stars()[i].color;
+        trail.starRadiusAU = static_cast<float>(sim.stars()[i].radius * Constants::DISPLAY_SCALE);
+        if (trail.starRadiusAU < 1e-12f) trail.starRadiusAU = 4e-3f;
 
         for (auto& p : trail.points) p.age += dt;
 
@@ -56,6 +58,27 @@ void TrailManager::sample(const Simulation& sim, float maxAge, float dt) {
     }
 
     ageAndTrim(orphans_, maxAge, dt);
+
+    // ── memory cap: if total points across all trails exceeds 200k, trim aggressively ──
+    size_t totalPts = 0;
+    for (auto& t : trails_) totalPts += t.points.size();
+    for (auto& t : orphans_) totalPts += t.points.size();
+    constexpr size_t MAX_TOTAL_POINTS = 200000;
+    if (totalPts > MAX_TOTAL_POINTS) {
+        float ratio = static_cast<float>(MAX_TOTAL_POINTS) / static_cast<float>(totalPts);
+        for (auto& t : trails_) {
+            size_t keep = static_cast<size_t>(t.points.size() * ratio);
+            if (keep < 2) keep = 2;
+            if (t.points.size() > keep)
+                t.points.erase(t.points.begin(), t.points.end() - keep);
+        }
+        for (auto& t : orphans_) {
+            size_t keep = static_cast<size_t>(t.points.size() * ratio);
+            if (keep < 2) keep = 2;
+            if (t.points.size() > keep)
+                t.points.erase(t.points.begin(), t.points.end() - keep);
+        }
+    }
 }
 
 void TrailManager::ageAndTrim(std::vector<Trail>& tv, float maxAge, float dt) {
