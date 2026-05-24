@@ -330,20 +330,21 @@ void Gui::drawStarInspector(Simulation& sim, Camera& cam) {
     if (tabH < 80.0f) tabH = 80.0f;
     if (tabH > fullH - 190.0f) tabH = fullH - 190.0f;
 
-    // ── Table (with internal resize splitter) ──
+    // ── Table ──
     ImGui::BeginChild("##tab",ImVec2(0,tabH),ImGuiChildFlags_Borders);
     if (ImGui::BeginTable("##st",9,
             ImGuiTableFlags_RowBg|ImGuiTableFlags_ScrollY|
-            ImGuiTableFlags_Borders|ImGuiTableFlags_Resizable)) {
-        ImGui::TableSetupColumn("ID");
-        ImGui::TableSetupColumn("Pos X (AU)");
-        ImGui::TableSetupColumn("Pos Y (AU)");
-        ImGui::TableSetupColumn("Vx (km/s)");
-        ImGui::TableSetupColumn("Vy (km/s)");
-        ImGui::TableSetupColumn("|V| (km/s)");
-        ImGui::TableSetupColumn("Mass (kg)");
-        ImGui::TableSetupColumn("Radius (m)");
-        ImGui::TableSetupColumn("Dens.");
+            ImGuiTableFlags_Borders|ImGuiTableFlags_Resizable|
+            ImGuiTableFlags_SizingStretchProp)) {
+        ImGui::TableSetupColumn("ID",ImGuiTableColumnFlags_WidthStretch,0);
+        ImGui::TableSetupColumn("Pos X (AU)",ImGuiTableColumnFlags_WidthStretch,0);
+        ImGui::TableSetupColumn("Pos Y (AU)",ImGuiTableColumnFlags_WidthStretch,0);
+        ImGui::TableSetupColumn("Vx (km/s)",ImGuiTableColumnFlags_WidthStretch,0);
+        ImGui::TableSetupColumn("Vy (km/s)",ImGuiTableColumnFlags_WidthStretch,0);
+        ImGui::TableSetupColumn("|V| (km/s)",ImGuiTableColumnFlags_WidthStretch,0);
+        ImGui::TableSetupColumn("Mass (kg)",ImGuiTableColumnFlags_WidthStretch,0);
+        ImGui::TableSetupColumn("Radius (m)",ImGuiTableColumnFlags_WidthStretch,0);
+        ImGui::TableSetupColumn("Dens.",ImGuiTableColumnFlags_WidthStretch,0);
         ImGui::TableHeadersRow();
 
         for (int i = 0; i < (int)stars.size(); ++i) {
@@ -372,11 +373,12 @@ void Gui::drawStarInspector(Simulation& sim, Camera& cam) {
     ImGui::EndChild();
 
     // ── Draggable splitter ──
+    ImGui::Separator();
     ImGui::InvisibleButton("##inspSplit",ImVec2(-1,6));
     if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
     if (ImGui::IsItemActive()) {
         float dy = ImGui::GetIO().MouseDelta.y;
-        splitRatio += dy / fullH;
+        if (fullH > 0.0f) splitRatio += dy / fullH;
         if (splitRatio < 0.15f) splitRatio = 0.15f;
         if (splitRatio > 0.85f) splitRatio = 0.85f;
     }

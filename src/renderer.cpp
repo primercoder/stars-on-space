@@ -157,11 +157,15 @@ void Renderer::drawStarCircles(const StarVector& stars, const Camera& cam,
 
         glm::vec2 pos = toDisplay(s.pos);
         CHECK_GL(glColor4f(s.color.x, s.color.y, s.color.z, alpha));
+        glMatrixMode(GL_MODELVIEW);
+        glPushMatrix();
+        glTranslatef(pos.x, pos.y, 0.0f);
         glBegin(GL_TRIANGLE_FAN);
-        glVertex2f(pos.x, pos.y);
+        glVertex2f(0.0f, 0.0f);
         for (int i = 0; i < N; ++i)
-            glVertex2f(pos.x + cv[i].x * renderAU, pos.y + cv[i].y * renderAU);
-        glVertex2f(pos.x + cv[0].x * renderAU, pos.y + cv[0].y * renderAU);
+            glVertex2f(cv[i].x * renderAU, cv[i].y * renderAU);
+        glVertex2f(cv[0].x * renderAU, cv[0].y * renderAU);
         glEnd();
+        glPopMatrix();
     }
 }
