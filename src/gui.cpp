@@ -384,6 +384,7 @@ void Gui::drawStarInspector(Simulation& sim, Camera& cam) {
     }
 
     if (selectedStarIdx_ >= 0 && selectedStarIdx_ < (int)stars.size()) {
+        ImGui::PushID("##editstarsection");
         auto& s = stars[selectedStarIdx_];
         double spd = glm::length(s.vel);
         ImGui::Separator();
@@ -401,15 +402,15 @@ void Gui::drawStarInspector(Simulation& sim, Camera& cam) {
             editMass = s.mass; editRad = s.radius;
             lastPropSel = selectedStarIdx_;
         }
-        ImGui::Text("Position (m):");
+        ImGui::TextUnformatted("Position (m):");
         ImGui::SetNextItemWidth(180); ImGui::InputDouble("X##posx",&editPosX,0,0,"%.2e",ImGuiInputTextFlags_CharsScientific);
         ImGui::SameLine();
         ImGui::SetNextItemWidth(180); ImGui::InputDouble("Y##posy",&editPosY,0,0,"%.2e",ImGuiInputTextFlags_CharsScientific);
-        ImGui::Text("Velocity (m/s):");
+        ImGui::TextUnformatted("Velocity (m/s):");
         ImGui::SetNextItemWidth(180); ImGui::InputDouble("Vx##velx",&editVelX,0,0,"%.2e",ImGuiInputTextFlags_CharsScientific);
         ImGui::SameLine();
         ImGui::SetNextItemWidth(180); ImGui::InputDouble("Vy##vely",&editVelY,0,0,"%.2e",ImGuiInputTextFlags_CharsScientific);
-        ImGui::Text("Mass & Radius:");
+        ImGui::TextUnformatted("Mass & Radius:");
         ImGui::SetNextItemWidth(180); ImGui::InputDouble("Mass (kg)",&editMass,0,0,"%.2e",ImGuiInputTextFlags_CharsScientific);
         ImGui::SameLine();
         ImGui::SetNextItemWidth(180); ImGui::InputDouble("Radius (m)",&editRad,0,0,"%.2e",ImGuiInputTextFlags_CharsScientific);
@@ -450,10 +451,61 @@ void Gui::drawStarInspector(Simulation& sim, Camera& cam) {
             selectedStarIdx_ = -1;
             trackingEnabled_=false; trackedStarIdx_=-1;
         }
+        ImGui::PopID();
     } else if (!stars.empty()) {
         ImGui::Separator();
         ImGui::TextDisabled("Select a star in the table");
     }
+
+    // ── Add Star section ───────────────────────────────────────────
+    ImGui::Separator();
+    if (ImGui::CollapsingHeader("Add Star", ImGuiTreeNodeFlags_DefaultOpen)) {
+        ImGui::PushID("##addstarsection");
+        static double addPosX = 0.0, addPosY = 0.0;
+        static double addVelX = 0.0, addVelY = 0.0;
+        static double addMass = Constants::EARTH_MASS;
+        static double addRadius = Constants::EARTH_RADIUS;
+
+        ImGui::TextUnformatted("Position (m):");
+        ImGui::SetNextItemWidth(180); ImGui::InputDouble("X##addposx",&addPosX,0,0,"%.2e",ImGuiInputTextFlags_CharsScientific);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(180); ImGui::InputDouble("Y##addposy",&addPosY,0,0,"%.2e",ImGuiInputTextFlags_CharsScientific);
+        ImGui::TextUnformatted("Velocity (m/s):");
+        ImGui::SetNextItemWidth(180); ImGui::InputDouble("Vx##addvelx",&addVelX,0,0,"%.2e",ImGuiInputTextFlags_CharsScientific);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(180); ImGui::InputDouble("Vy##addvely",&addVelY,0,0,"%.2e",ImGuiInputTextFlags_CharsScientific);
+        ImGui::TextUnformatted("Mass & Radius:");
+        ImGui::SetNextItemWidth(180); ImGui::InputDouble("Mass (kg)##addmass",&addMass,0,0,"%.2e",ImGuiInputTextFlags_CharsScientific);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(180); ImGui::InputDouble("Radius (m)##addrad",&addRadius,0,0,"%.2e",ImGuiInputTextFlags_CharsScientific);
+
+        if (ImGui::Button("Add Star", ImVec2(100,0))) {
+            double m = std::max(addMass, 1.0);
+            double r = std::max(addRadius, 1.0);
+            if (!sim.addStar(glm::dvec2(addPosX, addPosY),
+                             glm::dvec2(addVelX, addVelY), m, r)) {
+                addStatusMsg_ = "Cannot add — star limit reached";
+                addStatusTimer_ = 3.0f;
+            } else {
+                addStatusMsg_ = "Star added";
+                addStatusTimer_ = 1.5f;
+            }
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Reset to Earth defaults", ImVec2(170,0))) {
+            addPosX = 0.0; addPosY = 0.0;
+            addVelX = 0.0; addVelY = 0.0;
+            addMass = Constants::EARTH_MASS;
+            addRadius = Constants::EARTH_RADIUS;
+        }
+        if (addStatusTimer_ > 0.0f) {
+            ImGui::SameLine();
+            ImGui::TextColored(ImVec4(0.5f,0.9f,0.5f,1.0f), "%s", addStatusMsg_.c_str());
+            addStatusTimer_ -= ImGui::GetIO().DeltaTime;
+        }
+        ImGui::PopID();
+    }
+
     ImGui::End();
 }
 

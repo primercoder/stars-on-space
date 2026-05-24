@@ -1,5 +1,6 @@
 #pragma once
 #include <GLFW/glfw3.h>
+#include <string>
 #include "simulation.h"
 #include "camera.h"
 #include "trail.h"
@@ -92,6 +93,9 @@ private:
     int  trackedStarIdx_   = -1;
 
     int  selBgPreset_ = 0;
+
+    std::string addStatusMsg_;
+    float addStatusTimer_ = 0.0f;
 
     void drawMenuBar(Simulation& sim, TrailManager& trails);
     void drawStarInspector(Simulation& sim, Camera& cam);
